@@ -1,14 +1,11 @@
 import type { Product } from '../../domain/product';
-import type { ProductChanges, ProductRepository } from '../product.repository';
-
-const normalizeSearchText = (value: string): string =>
-  value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+import type {
+  ProductChanges,
+  ProductRepository,
+  ProductSearchQuery,
+} from '../product.repository';
+import { filterAndSortProducts } from '../product-search';
+import { Buyer } from '../../domain/buyer';
 
 export class InMemoryProductRepository implements ProductRepository {
   public products: Product[] = [];
@@ -26,37 +23,8 @@ export class InMemoryProductRepository implements ProductRepository {
     return [...this.products];
   }
 
-  async searchProducts(name?: string, category?: string): Promise<Product[]> {
-    const normalizedName = normalizeSearchText(name ?? '');
-    const normalizedCategory = normalizeSearchText(category ?? '');
-    const nameTokens = normalizedName
-      ? normalizedName.split(' ').filter(Boolean)
-      : [];
-    const categoryTokens = normalizedCategory
-      ? normalizedCategory.split(' ').filter(Boolean)
-      : [];
-
-    return this.products.filter((product) => {
-      const productText = normalizeSearchText(
-        `${product.name} ${product.description} ${product.category}`,
-      );
-
-      const nameMatches =
-        nameTokens.length === 0 ||
-        nameTokens.some(
-          (token) => token.length > 2 && productText.includes(token),
-        );
-      const categoryMatches =
-        categoryTokens.length === 0 ||
-        categoryTokens.some(
-          (token) => token.length > 2 && productText.includes(token),
-        );
-
-      return (
-        nameMatches &&
-        (categoryTokens.length === 0 || categoryMatches || nameMatches)
-      );
-    });
+  async searchProducts(query: ProductSearchQuery): Promise<Product[]> {
+    return filterAndSortProducts(this.products, query);
   }
 
   async update(id: string, changes: ProductChanges): Promise<Product | null> {

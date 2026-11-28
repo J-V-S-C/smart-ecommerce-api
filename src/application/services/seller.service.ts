@@ -3,14 +3,18 @@ import type { SellerChanges, SellerRepository } from '../repositories/seller.rep
 
 export interface CreateSellerInput {
   name: string;
-  product_ids: string[];
+  email: string;
+  password: string;
+  productIds: string[];
 }
+
+export type UpdateSellerInput = Partial<CreateSellerInput>;
 
 export class SellerService {
   constructor(private sellerRepository: SellerRepository) {}
 
-  async createSeller({ name, product_ids }: CreateSellerInput): Promise<string> {
-    const seller = Seller.create(name, product_ids);
+  async createSeller({ name, email, password, productIds }: CreateSellerInput): Promise<string> {
+    const seller = await Seller.create(name, email, password, productIds);
     await this.sellerRepository.create(seller);
     return seller.id;
   }
@@ -23,8 +27,14 @@ export class SellerService {
     return this.sellerRepository.findAll();
   }
 
-  updateSeller(id: string, changes: SellerChanges): Promise<Seller | null> {
-    return this.sellerRepository.update(id, changes);
+  async updateSeller(id: string, changes: UpdateSellerInput): Promise<Seller | null> {
+    const updates: SellerChanges = {
+      ...(changes.name !== undefined && { name: changes.name }),
+      ...(changes.email !== undefined && { email: changes.email.trim().toLowerCase() }),
+      ...(changes.productIds !== undefined && { productIds: changes.productIds }),
+      ...(changes.password !== undefined && { passwordHash: await Seller.hashPassword(changes.password) }),
+    };
+    return this.sellerRepository.update(id, updates);
   }
 
   deleteSeller(id: string): Promise<boolean> {

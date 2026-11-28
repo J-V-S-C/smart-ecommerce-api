@@ -1,18 +1,54 @@
 import { Order } from '../domain/order';
-import type { OrderChanges, OrderRepository } from '../repositories/order.repository';
+import { NotFoundError } from '../errors/error';
+import type { BuyerRepository } from '../repositories/buyer.repository';
+import type {
+  OrderChanges,
+  OrderRepository,
+} from '../repositories/order.repository';
+import type { ProductRepository } from '../repositories/product.repository';
+import type { SellerRepository } from '../repositories/seller.repository';
 
 export interface CreateOrderInput {
   buyer_id: string;
-  product_id: string;
+  seller_id: string;
+  product_ids: string[];
 }
 
 export class OrderService {
-  constructor(private orderRepository: OrderRepository) {}
+  constructor(
+    private orderRepository: OrderRepository,
+    private buyerRepository: BuyerRepository,
+    private sellerRepository: SellerRepository,
+    private productRepository: ProductRepository,
+  ) {}
 
-  async createOrder({ buyer_id, product_id }: CreateOrderInput): Promise<string> {
-    const order = Order.create(buyer_id, product_id);
+  async createOrder({
+    buyer_id,
+    seller_id,
+    product_ids,
+  }: CreateOrderInput): Promise<Order> {
+    const buyer = await this.buyerRepository.findById(buyer_id);
+    if (!buyer) {
+      throw new NotFoundError();
+    }
+    const seller = await this.sellerRepository.findById(seller_id);
+    if (!seller) {
+      throw new NotFoundError();
+    }
+
+    for (const product_id of product_ids) {
+      const product = await this.productRepository.findById(product_id);
+      if (!product) {
+        throw new NotFoundError();
+      }
+      buyer.decreaseBalance(product.price);
+      seller.increaseBalance(product.price);
+      product.decreaseQuantity(1);
+    }
+    const order = Order.create(buyer_id, product_ids, seller_id);
+
     await this.orderRepository.create(order);
-    return order.id;
+    return order;
   }
 
   findOrderById(id: string): Promise<Order | null> {

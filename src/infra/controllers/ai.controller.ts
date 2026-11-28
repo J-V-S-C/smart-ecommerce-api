@@ -1,3 +1,4 @@
+import { AIPresenter } from '../http/presenters/ai.presenter';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { AIService } from '../../application/services/ai.service';
@@ -9,7 +10,9 @@ export class AIController {
 
   async callAI(req: Request, res: Response): Promise<Response> {
     const parsed = aiRequestSchema.safeParse(req.body);
-    if (!parsed.success) return res.status(400).json({ errors: parsed.error.issues });
-    return res.status(200).json({ output: await this.aiService.callAI(parsed.data) });
+    if (!parsed.success)
+      return res.status(400).json({ errors: parsed.error.issues });
+    const products = await this.aiService.callAI(parsed.data);
+    return res.status(200).json(products.map(AIPresenter.toHTTP));
   }
 }

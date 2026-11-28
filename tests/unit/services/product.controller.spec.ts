@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Request, Response } from 'express';
+import { InMemoryProductRepository } from '../../../src/application/repositories/in-memory/in-memory.product.repository';
+import { ProductService } from '../../../src/application/services/product.service';
+import { ProductController } from '../../../src/infra/repositories/controllers/product.controller';
+
+function response() {
+  const result = { statusCode: 200, body: undefined as unknown };
+  const res = {
+    status(code: number) {
+      result.statusCode = code;
+      return this;
+    },
+    json(body: unknown) {
+      result.body = body;
+      return this;
+    },
+    sendStatus(code: number) {
+      result.statusCode = code;
+      return this;
+    },
+  } as Response;
+  return { res, result };
+}
+
+function request(body: unknown = {}, id?: string): Request {
+  return { body, params: id ? { id } : {}, query: {} } as Request;
+}
+
+const input = {
+  name: 'Keyboard',
+  description: 'Mechanical',
+  category: 'peripherals',
+  price: 250,
+};
+
+describe('ProductController stock quantity', () => {
+  let controller: ProductController;
+  beforeEach(() => {
+    controller = new ProductController(
+      new ProductService(new InMemoryProductRepository()),
+    );
+  });
+
+  it.each([undefined, 0, 12, 2_147_483_647])(
+    'creates and returns stock quantity %s',
+    async (stockQuantity) => {
+      const created = response();
+      await controller.createProduct(
+        request({
+          ...input,
+          ...(stockQuantity !== undefined && { stockQuantity }),
+        }),
+        created.res,
+      );
+      expect(created.result.statusCode).toBe(201);
+      const { id } = created.result.body as { id: string };
+      const found = response();
+      await controller.getProductById(request({}, id), found.res);
+      expect(found.result.body).toMatchObject({
+        ...input,
+        stockQuantity: stockQuantity ?? 0,
+      });
+    },
+  );
+
+  it.each([-1, 1.5, 2_147_483_648, '12', null, true])(
+    'rejects invalid quantity %s on creation and update',
+    async (stockQuantity) => {
+      const created = response();
+      await controller.createProduct(request(input), created.res);
+      const { id } = created.result.body as { id: string };
+      const invalidCreate = response();
+      await controller.createProduct(
+        request({ ...input, stockQuantity }),
+        invalidCreate.res,
+      );
+      expect(invalidCreate.result.statusCode).toBe(400);
+      const invalidUpdate = response();
+      await controller.updateProduct(
+        request({ stockQuantity }, id),
+        invalidUpdate.res,
+      );
+      expect(invalidUpdate.result.statusCode).toBe(400);
+      const found = response();
+      await controller.getProductById(request({}, id), found.res);
+      expect(found.result.body).toMatchObject({ stockQuantity: 0 });
+    },
+  );
+
+  it('updates stock, preserves it in other patches, and returns it in listing and search', async () => {
+    const created = response();
+    await controller.createProduct(
+      request({ ...input, stockQuantity: 12 }),
+      created.res,
+    );
+    const { id } = created.result.body as { id: string };
+    const patched = response();
+    await controller.updateProduct(
+      request({ stockQuantity: 5 }, id),
+      patched.res,
+    );
+    expect(patched.result.body).toMatchObject({ stockQuantity: 5 });
+    const published = response();
+    await controller.updateProduct(
+      request({ isPublished: true, name: 'Updated keyboard' }, id),
+      published.res,
+    );
+    expect(published.result.body).toMatchObject({ stockQuantity: 5 });
+    const searched = response();
+    await controller.searchProducts(request(), searched.res);
+    expect(searched.result.body).toMatchObject([{ id, stockQuantity: 5 }]);
+    const listed = response();
+    await controller.listProducts(request(), listed.res);
+    expect(listed.result.body).toMatchObject([{ id, stockQuantity: 5 }]);
+    const depleted = response();
+    await controller.updateProduct(
+      request({ stockQuantity: 0 }, id),
+      depleted.res,
+    );
+    expect(depleted.result.body).toMatchObject({ stockQuantity: 0 });
+  });
+});

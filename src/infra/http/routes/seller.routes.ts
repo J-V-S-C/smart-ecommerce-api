@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { SellerController } from '../controllers/seller.controller';
+import type { SellerController } from '../../controllers/seller.controller';
 
 export function createSellerRouter(controller: SellerController): Router {
   const router = Router();

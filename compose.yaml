@@ -34,13 +34,13 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL}
       GEMINI_API_KEY: ${GEMINI_API_KEY}
-      PORT: ${PORT}
+      PORT: ${PORT:?Defina PORT no .env}
       NODE_ENV: production
     depends_on:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "127.0.0.1:${PORT}:${PORT}"
+      - "127.0.0.1:${PORT:?Defina PORT no .env}:${PORT:?Defina PORT no .env}"
     restart: unless-stopped
 
 volumes:

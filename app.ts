@@ -1,8 +1,10 @@
 
 /*app.ts*/
+import 'dotenv/config';
 import express, { Express } from 'express';
+import { readPort } from './src/infra/http/server-config';
 
-const PORT: number = parseInt('8080');
+const PORT = readPort(process.env.PORT);
 const app: Express = express();
 
 function getRandomNumber(min: number, max: number) {

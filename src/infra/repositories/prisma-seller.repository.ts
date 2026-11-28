@@ -3,8 +3,8 @@ import type { SellerChanges, SellerRepository } from '../../application/reposito
 import type { PrismaClient } from '../../generated/prisma/client';
 import { isMissingRecord } from '../db/prisma-errors';
 
-function toSeller(row: { id: string; name: string; products: { id: string }[] }): Seller {
-  return new Seller(row.id, row.name, row.products.map((product) => product.id));
+function toSeller(row: { id: string; name: string; email: string | null; passwordHash: string | null; products: { id: string }[] }): Seller {
+  return new Seller(row.id, row.name, row.email, row.passwordHash, row.products.map((product) => product.id));
 }
 
 export class PrismaSellerRepository implements SellerRepository {
@@ -15,7 +15,9 @@ export class PrismaSellerRepository implements SellerRepository {
       data: {
         id: seller.id,
         name: seller.name,
-        products: { connect: seller.product_ids.map((id) => ({ id })) },
+        email: seller.email,
+        passwordHash: seller.passwordHash,
+        products: { connect: seller.productIds.map((id) => ({ id })) },
       },
       include: { products: { select: { id: true } } },
     }));
@@ -40,9 +42,11 @@ export class PrismaSellerRepository implements SellerRepository {
         where: { id },
         data: {
           name: changes.name,
-          products: changes.product_ids === undefined
+          email: changes.email,
+          passwordHash: changes.passwordHash,
+          products: changes.productIds === undefined
             ? undefined
-            : { set: changes.product_ids.map((productId) => ({ id: productId })) },
+            : { set: changes.productIds.map((productId) => ({ id: productId })) },
         },
         include: { products: { select: { id: true } } },
       }));

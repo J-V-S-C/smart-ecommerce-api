@@ -1,40 +1,12 @@
 import { Product } from '../../application/domain/product';
-import type { ProductChanges, ProductRepository } from '../../application/repositories/product.repository';
-import type { PrismaClient } from '../../generated/prisma/client';
+import type { ProductChanges, ProductRepository, ProductSearchQuery } from '../../application/repositories/product.repository';
+import { filterAndSortProducts } from '../../application/repositories/product-search';
+import type { PrismaClient, Product as ProductRow } from '../../generated/prisma/client';
 import { isMissingRecord } from '../db/prisma-errors';
 
-function toProduct(row: { id: string; name: string; description: string; category: string; price: { toNumber(): number } }): Product {
-  return new Product(row.id, row.name, row.description, row.category, row.price.toNumber());
+function toProduct(row: ProductRow): Product {
+  return new Product(row.id, row.name, row.description, row.category, row.price.toNumber(), row.isPublished, row.imageURLs, row.brand, row.stockQuantity);
 }
-
-const normalizeSearchText = (value: string): string =>
-  value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-const matchesSearchQuery = (product: Product, name?: string, category?: string): boolean => {
-  const normalizedName = normalizeSearchText(name ?? '');
-  const normalizedCategory = normalizeSearchText(category ?? '');
-  const nameTokens = normalizedName ? normalizedName.split(' ').filter(Boolean) : [];
-  const categoryTokens = normalizedCategory ? normalizedCategory.split(' ').filter(Boolean) : [];
-
-  const searchableText = normalizeSearchText(
-    `${product.name} ${product.description} ${product.category}`,
-  );
-
-  const nameMatches =
-    nameTokens.length === 0 ||
-    nameTokens.some((token) => token.length > 2 && searchableText.includes(token));
-  const categoryMatches =
-    categoryTokens.length === 0 ||
-    categoryTokens.some((token) => token.length > 2 && searchableText.includes(token));
-
-  return nameMatches && (categoryTokens.length === 0 || categoryMatches || nameMatches);
-};
 
 export class PrismaProductRepository implements ProductRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -46,6 +18,10 @@ export class PrismaProductRepository implements ProductRepository {
       description: product.description,
       category: product.category,
       price: product.price,
+      stockQuantity: product.stockQuantity,
+      isPublished: product.isPublished,
+      imageURLs: product.imageURLs,
+      brand: product.brand,
     } });
     return toProduct(row);
   }
@@ -59,9 +35,9 @@ export class PrismaProductRepository implements ProductRepository {
     return (await this.prisma.product.findMany({ orderBy: { name: 'asc' } })).map(toProduct);
   }
 
-  async searchProducts(name?: string, category?: string): Promise<Product[]> {
-    const rows = await this.prisma.product.findMany({ orderBy: { name: 'asc' } });
-    return rows.map(toProduct).filter((product) => matchesSearchQuery(product, name, category));
+  async searchProducts(query: ProductSearchQuery): Promise<Product[]> {
+    const rows = await this.prisma.product.findMany({ where: { isPublished: true } });
+    return filterAndSortProducts(rows.map(toProduct), query);
   }
 
   async update(id: string, changes: ProductChanges): Promise<Product | null> {

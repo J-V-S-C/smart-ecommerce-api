@@ -3,8 +3,10 @@ import type { OrderChanges, OrderRepository } from '../../application/repositori
 import type { PrismaClient } from '../../generated/prisma/client';
 import { isMissingRecord } from '../db/prisma-errors';
 
-function toOrder(row: { id: string; buyerId: string; productId: string }): Order {
-  return new Order(row.id, row.buyerId, row.productId);
+const includeProducts = { products: { orderBy: { position: 'asc' as const } } };
+
+function toOrder(row: { id: string; buyerId: string; sellerId: string; products: { productId: string }[] }): Order {
+  return new Order(row.id, row.buyerId, row.products.map((product) => product.productId), row.sellerId);
 }
 
 export class PrismaOrderRepository implements OrderRepository {
@@ -14,24 +16,33 @@ export class PrismaOrderRepository implements OrderRepository {
     return toOrder(await this.prisma.order.create({ data: {
       id: order.id,
       buyerId: order.buyer_id,
-      productId: order.product_id,
-    } }));
+      sellerId: order.seller_id,
+      products: { create: order.product_ids.map((productId, position) => ({ productId, position })) },
+    }, include: includeProducts }));
   }
 
   async findById(id: string): Promise<Order | null> {
-    const row = await this.prisma.order.findUnique({ where: { id } });
+    const row = await this.prisma.order.findUnique({ where: { id }, include: includeProducts });
     return row ? toOrder(row) : null;
   }
 
   async findAll(): Promise<Order[]> {
-    return (await this.prisma.order.findMany({ orderBy: { id: 'asc' } })).map(toOrder);
+    return (await this.prisma.order.findMany({ orderBy: { id: 'asc' }, include: includeProducts })).map(toOrder);
   }
 
   async update(id: string, changes: OrderChanges): Promise<Order | null> {
     try {
       return toOrder(await this.prisma.order.update({
         where: { id },
-        data: { buyerId: changes.buyer_id, productId: changes.product_id },
+        data: {
+          buyerId: changes.buyer_id,
+          sellerId: changes.seller_id,
+          products: changes.product_ids === undefined ? undefined : {
+            deleteMany: {},
+            create: changes.product_ids.map((productId, position) => ({ productId, position })),
+          },
+        },
+        include: includeProducts,
       }));
     } catch (error) {
       if (isMissingRecord(error)) return null;

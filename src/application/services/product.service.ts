@@ -1,18 +1,33 @@
-import { Product } from '../domain/product';
-import type { ProductChanges, ProductRepository } from '../repositories/product.repository';
+import { Product, type ProductProps } from '../domain/product';
+import type {
+  ProductChanges,
+  ProductRepository,
+  ProductSearchQuery,
+} from '../repositories/product.repository';
 
-export interface CreateProductInput {
-  name: string;
-  description: string;
-  category: string;
-  price: number;
-}
-
+export type CreateProductInput = Omit<ProductProps, 'isPublished'>;
+export type UpdateProductInput = ProductChanges;
 export class ProductService {
   constructor(private productRepository: ProductRepository) {}
 
-  async createProduct({ name, description, category, price }: CreateProductInput): Promise<string> {
-    const product = Product.create(name, description, category, price);
+  async createProduct({
+    name,
+    description,
+    category,
+    price,
+    brand,
+    imageURLs,
+    stockQuantity,
+  }: CreateProductInput): Promise<string> {
+    const product = Product.create({
+      name,
+      description,
+      category,
+      price,
+      brand,
+      imageURLs,
+      stockQuantity,
+    });
     await this.productRepository.create(product);
     return product.id;
   }
@@ -25,12 +40,27 @@ export class ProductService {
     return this.productRepository.findAll();
   }
 
-  searchProducts(name?: string, category?: string): Promise<Product[]> {
-    return this.productRepository.searchProducts(name, category);
+  searchProducts(query: ProductSearchQuery): Promise<Product[]> {
+    return this.productRepository.searchProducts(query);
   }
 
-  updateProduct(id: string, changes: ProductChanges): Promise<Product | null> {
+  updateProduct(
+    id: string,
+    changes: UpdateProductInput,
+  ): Promise<Product | null> {
     return this.productRepository.update(id, changes);
+  }
+
+  publishProduct(id: string): Promise<Product | null> {
+    return this.productRepository.update(id, {
+      isPublished: true,
+    });
+  }
+
+  unpublishProduct(id: string): Promise<Product | null> {
+    return this.productRepository.update(id, {
+      isPublished: false,
+    });
   }
 
   deleteProduct(id: string): Promise<boolean> {
