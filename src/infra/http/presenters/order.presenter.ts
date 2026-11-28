@@ -1,4 +1,4 @@
-import type { Order } from '../../../application/domain/order';
+import type { Order } from '@/application/domain/order';
 
 export class OrderPresenter {
   static toHTTP(order: Order) {

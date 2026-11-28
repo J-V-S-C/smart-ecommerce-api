@@ -1,16 +1,17 @@
-import { Buyer } from '../domain/buyer';
-import type { BuyerChanges, BuyerRepository } from '../repositories/buyer.repository';
+import { Buyer } from '@/application/domain/buyer';
+import type { BuyerChanges, BuyerRepository } from '@/application/repositories/buyer.repository';
 
 export interface CreateBuyerInput {
   name: string;
-  balance: number;
+  email: string;
+  password: string;
 }
 
 export class BuyerService {
   constructor(private buyerRepository: BuyerRepository) {}
 
-  async createBuyer({ name, balance }: CreateBuyerInput): Promise<string> {
-    const buyer = Buyer.create(name, balance);
+  async createBuyer({ name, email, password }: CreateBuyerInput): Promise<string> {
+    const buyer = await Buyer.create(name, email, password);
     await this.buyerRepository.create(buyer);
     return buyer.id;
   }

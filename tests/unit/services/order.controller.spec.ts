@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { Request, Response } from 'express';
-import { InMemoryOrderRepository } from '../../../src/application/repositories/in-memory/in-memory.order.repository';
-import { OrderService } from '../../../src/application/services/order.service';
-import { OrderController } from '../../../src/infra/repositories/controllers/order.controller';
+import { InMemoryOrderRepository } from '@/application/repositories/in-memory/in-memory.order.repository';
+import { OrderService } from '@/application/services/order.service';
+import { OrderController } from '@/infra/http/controllers/order.controller';
 
 function response() {
   const result = { statusCode: 200, body: undefined as unknown };

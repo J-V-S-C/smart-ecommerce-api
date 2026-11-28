@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { InMemoryProductRepository } from '../../../src/application/repositories/in-memory/in-memory.product.repository';
-import { ProductService } from '../../../src/application/services/product.service';
+import { InMemoryProductRepository } from '@/application/repositories/in-memory/in-memory.product.repository';
+import { ProductService } from '@/application/services/product.service';
 
 describe('ProductService', () => {
   let repository: InMemoryProductRepository;

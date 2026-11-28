@@ -1,5 +1,5 @@
-import { ValidationError } from '../errors/error';
-import { comparePasswords, hashPassword } from './auth';
+import { ValidationError } from '@/application/errors/error';
+import { comparePasswords, hashPassword } from '@/application/domain/auth';
 import { v4 as uuidv4 } from 'uuid';
 
 export abstract class User {

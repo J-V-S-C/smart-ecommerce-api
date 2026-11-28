@@ -1,5 +1,5 @@
-import type { Product } from '../domain/product';
-import type { ProductSearchQuery } from './product.repository';
+import type { Product } from '@/application/domain/product';
+import type { ProductSearchQuery } from '@/application/repositories/product.repository';
 
 const normalize = (value: string): string => value.toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();

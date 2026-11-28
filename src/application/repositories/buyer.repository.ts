@@ -1,6 +1,6 @@
-import type { Buyer } from '../domain/buyer';
-import type { CrudRepository } from './crud.repository';
+import type { Buyer } from '@/application/domain/buyer';
+import type { CrudRepository } from '@/application/repositories/crud.repository';
 
-export type BuyerChanges = Partial<Pick<Buyer, 'name' | 'balance'>>;
+export type BuyerChanges = Partial<Pick<Buyer, 'name' | 'email' | 'passwordHash' | 'balance'>>;
 
 export interface BuyerRepository extends CrudRepository<Buyer, BuyerChanges> {}

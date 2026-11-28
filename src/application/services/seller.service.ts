@@ -1,5 +1,6 @@
-import { Seller } from '../domain/seller';
-import type { SellerChanges, SellerRepository } from '../repositories/seller.repository';
+import { hashPassword } from '@/application/domain/auth';
+import { Seller } from '@/application/domain/seller';
+import type { SellerChanges, SellerRepository } from '@/application/repositories/seller.repository';
 
 export interface CreateSellerInput {
   name: string;
@@ -32,7 +33,7 @@ export class SellerService {
       ...(changes.name !== undefined && { name: changes.name }),
       ...(changes.email !== undefined && { email: changes.email.trim().toLowerCase() }),
       ...(changes.productIds !== undefined && { productIds: changes.productIds }),
-      ...(changes.password !== undefined && { passwordHash: await Seller.hashPassword(changes.password) }),
+      ...(changes.password !== undefined && { passwordHash: await hashPassword(changes.password) }),
     };
     return this.sellerRepository.update(id, updates);
   }

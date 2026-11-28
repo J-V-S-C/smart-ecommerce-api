@@ -1,5 +1,5 @@
-import { InsufficientBalanceError, ValidationError } from '../errors/error';
-import { User } from './user';
+import { InsufficientBalanceError, ValidationError } from '@/application/errors/error';
+import { User } from '@/application/domain/user';
 
 export class Buyer extends User {
   private constructor(
@@ -7,8 +7,9 @@ export class Buyer extends User {
     name: string,
     email: string,
     passwordHash: string,
+    balance: number = 0,
   ) {
-    super(id, name, email, passwordHash);
+    super(id, name, email, passwordHash, balance);
   }
 
   static async create(
@@ -18,6 +19,16 @@ export class Buyer extends User {
   ): Promise<Buyer> {
     const creds = await this.prepareCredentials(email, password);
     return new Buyer(creds.id, name, creds.email, creds.passwordHash);
+  }
+
+  static restore(
+    id: string,
+    name: string,
+    email: string,
+    passwordHash: string,
+    balance: number,
+  ) {
+    return new Buyer(id, name, email, passwordHash, balance);
   }
 
   decreaseBalance(amount: number) {

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { AIController } from '../../controllers/ai.controller';
+import type { AIController } from '@/infra/http/controllers/ai.controller';
 
 export function createAIRouter(aiController: AIController): Router {
   const router = Router();

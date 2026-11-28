@@ -1,0 +1,23 @@
+import { Seller } from '@/application/domain/seller';
+import type { Prisma } from '@/generated/prisma/client';
+
+export const sellerInclude = { products: { select: { id: true } } } satisfies Prisma.SellerInclude;
+type SellerRow = Prisma.SellerGetPayload<{ include: typeof sellerInclude }>;
+
+export class PrismaSellerMapper {
+  static toDomain(row: SellerRow): Seller {
+    return Seller.restore(row.id, row.name, row.email, row.passwordHash,
+      row.balance.toNumber(), row.products.map((product) => product.id));
+  }
+
+  static toPrisma(seller: Seller): Prisma.SellerCreateInput {
+    return {
+      id: seller.id,
+      name: seller.name,
+      email: seller.email,
+      passwordHash: seller.passwordHash,
+      balance: seller.balance,
+      products: { connect: seller.productIds.map((id) => ({ id })) },
+    };
+  }
+}

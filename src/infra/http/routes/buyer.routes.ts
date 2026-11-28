@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { BuyerController } from '../../controllers/buyer.controller';
+import type { BuyerController } from '@/infra/http/controllers/buyer.controller';
 
 export function createBuyerRouter(controller: BuyerController): Router {
   const router = Router();

@@ -1,5 +1,5 @@
-import type { Buyer } from '../../domain/buyer';
-import type { BuyerChanges, BuyerRepository } from '../buyer.repository';
+import { Buyer } from '@/application/domain/buyer';
+import type { BuyerChanges, BuyerRepository } from '@/application/repositories/buyer.repository';
 
 export class InMemoryBuyerRepository implements BuyerRepository {
   public buyers: Buyer[] = [];
@@ -20,8 +20,11 @@ export class InMemoryBuyerRepository implements BuyerRepository {
   async update(id: string, changes: BuyerChanges): Promise<Buyer | null> {
     const buyer = await this.findById(id);
     if (!buyer) return null;
-    Object.assign(buyer, changes);
-    return buyer;
+    const updated = Buyer.restore(buyer.id, changes.name ?? buyer.name,
+      changes.email ?? buyer.email, changes.passwordHash ?? buyer.passwordHash,
+      changes.balance ?? buyer.balance);
+    this.buyers[this.buyers.indexOf(buyer)] = updated;
+    return updated;
   }
 
   async delete(id: string): Promise<boolean> {

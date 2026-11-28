@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { PrismaClient } from '../../../src/generated/prisma/client';
-import { createApp } from '../../../src/infra/composition/create-app';
-import { openApiDocument } from '../../../src/infra/http/openapi';
+import type { PrismaClient } from '@/generated/prisma/client';
+import { createApp } from '@/infra/composition/create-app';
+import { openApiDocument } from '@/infra/http/openapi';
 
 let server: Server | undefined;
 afterEach(async () => {
@@ -39,7 +39,7 @@ describe('Swagger', () => {
   it('accepts the documented creation examples through the real routes and controllers', async () => {
     const productCreate = vi.fn(async ({ data }) => ({ ...data, price: { toNumber: () => data.price } }));
     const buyerCreate = vi.fn(async ({ data }) => ({ ...data, balance: { toNumber: () => data.balance } }));
-    const sellerCreate = vi.fn(async ({ data }) => ({ ...data, products: [] }));
+    const sellerCreate = vi.fn(async ({ data }) => ({ ...data, balance: { toNumber: () => data.balance }, products: [] }));
     const orderCreate = vi.fn(async ({ data }) => ({ ...data, products: data.products.create }));
     const base = await start({ product: { create: productCreate }, buyer: { create: buyerCreate }, seller: { create: sellerCreate }, order: { create: orderCreate } });
     const document = await (await fetch(`${base}/openapi.json`)).json() as {

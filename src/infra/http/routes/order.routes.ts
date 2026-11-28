@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { OrderController } from '../../controllers/order.controller';
+import type { OrderController } from '@/infra/http/controllers/order.controller';
 
 export function createOrderRouter(controller: OrderController): Router {
   const router = Router();

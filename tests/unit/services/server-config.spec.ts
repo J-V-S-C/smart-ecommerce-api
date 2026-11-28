@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readPort } from '../../../src/infra/http/server-config';
+import { readPort } from '@/infra/http/server-config';
 
 describe('server port configuration', () => {
   it('uses the configured port', () => {

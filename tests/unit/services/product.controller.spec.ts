@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Request, Response } from 'express';
-import { InMemoryProductRepository } from '../../../src/application/repositories/in-memory/in-memory.product.repository';
-import { ProductService } from '../../../src/application/services/product.service';
-import { ProductController } from '../../../src/infra/repositories/controllers/product.controller';
+import { InMemoryProductRepository } from '@/application/repositories/in-memory/in-memory.product.repository';
+import { ProductService } from '@/application/services/product.service';
+import { ProductController } from '@/infra/http/controllers/product.controller';
 
 function response() {
   const result = { statusCode: 200, body: undefined as unknown };

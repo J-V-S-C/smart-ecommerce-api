@@ -9,7 +9,7 @@ const productInput = {
   name: 'Notebook Aurora 14', description: 'Notebook com 16 GB de RAM e SSD de 512 GB.',
   category: 'Notebooks', price: 3499.90, stockQuantity: 10, brand: 'Aurora', imageURLs: ['https://example.com/notebook.jpg'],
 };
-const buyerInput = { name: 'Marina Silva', balance: 5000 };
+const buyerInput = { name: 'Marina Silva', email: 'marina@example.com', password: 'senha-ficticia-123' };
 const sellerInput = {
   name: 'Loja Aurora', email: 'loja@example.com', password: 'senha-ficticia-123', product_ids: [],
 };
@@ -26,7 +26,8 @@ const productProperties = {
   imageURLs: { type: 'array', items: { type: 'string', format: 'uri' }, default: [] },
   brand: { type: 'string', default: '' },
 };
-const buyerProperties = { name: { type: 'string', minLength: 1 }, balance: { ...money, minimum: 0 } };
+const buyerProperties = { name: { type: 'string', minLength: 1 }, email: { type: 'string', format: 'email' }, password: { type: 'string', minLength: 8, writeOnly: true } };
+const buyerResponseProperties = { name: buyerProperties.name, balance: { ...money, minimum: 0 } };
 const sellerProperties = {
   name: { type: 'string', minLength: 1 }, email: { type: 'string', format: 'email' },
   password: { type: 'string', minLength: 8, writeOnly: true },
@@ -78,7 +79,7 @@ export const openApiDocument = {
   tags: ['Produtos', 'Compradores', 'Vendedores', 'Pedidos', 'IA', 'Saúde'].map((name) => ({ name })),
   paths: {
     ...crud('/products', 'Product', 'Produtos', ids.product, productInput, { id: ids.product, ...productInput, isPublished: false }, { price: 3299.90 }),
-    ...crud('/buyers', 'Buyer', 'Compradores', ids.buyer, buyerInput, { id: ids.buyer, ...buyerInput }, { balance: 6000 }),
+    ...crud('/buyers', 'Buyer', 'Compradores', ids.buyer, buyerInput, { id: ids.buyer, name: buyerInput.name, balance: 0 }, { balance: 6000 }),
     ...crud('/sellers', 'Seller', 'Vendedores', ids.seller, sellerInput, { id: ids.seller, name: sellerInput.name, email: sellerInput.email, product_ids: [] }, { name: 'Loja Aurora Oficial' }),
     ...crud('/orders', 'Order', 'Pedidos', ids.order, orderInput, { id: ids.order, ...orderInput }, { product_ids: [ids.product] }),
     '/products/search': {
@@ -120,9 +121,10 @@ export const openApiDocument = {
   },
   components: { schemas: {
     ...schemas('Product', productProperties, ['name', 'description', 'category', 'price'], productInput),
-    ...schemas('Buyer', buyerProperties, ['name', 'balance'], buyerInput),
+    ...schemas('Buyer', buyerProperties, ['name', 'email', 'password'], buyerInput, buyerResponseProperties),
+    BuyerUpdate: { type: 'object', properties: buyerResponseProperties, minProperties: 1 },
     ...schemas('Seller', sellerProperties, ['name', 'email', 'password'], sellerInput, {
-      name: sellerProperties.name, email: { type: 'string', format: 'email', nullable: true }, product_ids: sellerProperties.product_ids,
+      name: sellerProperties.name, email: { type: 'string', format: 'email' }, product_ids: sellerProperties.product_ids,
     }),
     ...schemas('Order', orderProperties, ['buyer_id', 'seller_id', 'product_ids'], orderInput),
     Created: { type: 'object', properties: { id: uuid }, required: ['id'] },

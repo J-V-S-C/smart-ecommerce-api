@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { ProductController } from '../../controllers/product.controller';
+import type { ProductController } from '@/infra/http/controllers/product.controller';
 
 export function createProductRouter(
   productController: ProductController,

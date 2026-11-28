@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Product } from '../../../src/application/domain/product';
-import { InMemoryProductRepository } from '../../../src/application/repositories/in-memory/in-memory.product.repository';
-import { AIService } from '../../../src/application/services/ai.service';
+import { Product } from '@/application/domain/product';
+import { InMemoryProductRepository } from '@/application/repositories/in-memory/in-memory.product.repository';
+import { AIService } from '@/application/services/ai.service';
 
 const createMock = vi.fn();
 

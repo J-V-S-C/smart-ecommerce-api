@@ -1,9 +1,9 @@
-import { Product, type ProductProps } from '../domain/product';
+import { Product, type ProductProps } from '@/application/domain/product';
 import type {
   ProductChanges,
   ProductRepository,
   ProductSearchQuery,
-} from '../repositories/product.repository';
+} from '@/application/repositories/product.repository';
 
 export type CreateProductInput = Omit<ProductProps, 'isPublished'>;
 export type UpdateProductInput = ProductChanges;

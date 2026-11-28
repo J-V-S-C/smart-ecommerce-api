@@ -1,4 +1,4 @@
-import type { Product } from '../../../application/domain/product';
+import type { Product } from '@/application/domain/product';
 
 export class AIPresenter {
   static toHTTP(product: Product) {

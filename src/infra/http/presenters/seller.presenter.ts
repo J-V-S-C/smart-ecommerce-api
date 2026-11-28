@@ -1,4 +1,4 @@
-import type { Seller } from '../../../application/domain/seller';
+import type { Seller } from '@/application/domain/seller';
 
 export class SellerPresenter {
   static toHTTP(seller: Seller) {

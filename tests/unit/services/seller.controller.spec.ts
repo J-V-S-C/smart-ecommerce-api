@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Request, Response } from 'express';
-import { InMemorySellerRepository } from '../../../src/application/repositories/in-memory/in-memory.seller.repository';
-import { SellerService } from '../../../src/application/services/seller.service';
-import { SellerController } from '../../../src/infra/repositories/controllers/seller.controller';
+import { InMemorySellerRepository } from '@/application/repositories/in-memory/in-memory.seller.repository';
+import { SellerService } from '@/application/services/seller.service';
+import { SellerController } from '@/infra/http/controllers/seller.controller';
 
 function response() {
   const result = { statusCode: 200, body: undefined as unknown };

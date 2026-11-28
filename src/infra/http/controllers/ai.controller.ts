@@ -1,7 +1,7 @@
-import { AIPresenter } from '../presenters/ai.presenter';
+import { AIPresenter } from '@/infra/http/presenters/ai.presenter';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import type { AIService } from '../../../application/services/ai.service';
+import type { AIService } from '@/application/services/ai.service';
 
 const aiRequestSchema = z.object({ input: z.string().min(1) });
 

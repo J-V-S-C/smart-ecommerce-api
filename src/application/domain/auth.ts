@@ -1,5 +1,5 @@
 import argon2 from 'argon2';
-import { ValidationError } from '../errors/error';
+import { ValidationError } from '@/application/errors/error';
 
 export async function hashPassword(password: string): Promise<string> {
   if (!password || password.length < 8) {

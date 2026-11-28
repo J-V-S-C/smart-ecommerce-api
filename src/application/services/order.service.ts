@@ -1,12 +1,12 @@
-import { Order } from '../domain/order';
-import { NotFoundError } from '../errors/error';
-import type { BuyerRepository } from '../repositories/buyer.repository';
+import { Order } from '@/application/domain/order';
+import { NotFoundError } from '@/application/errors/error';
+import type { BuyerRepository } from '@/application/repositories/buyer.repository';
 import type {
   OrderChanges,
   OrderRepository,
-} from '../repositories/order.repository';
-import type { ProductRepository } from '../repositories/product.repository';
-import type { SellerRepository } from '../repositories/seller.repository';
+} from '@/application/repositories/order.repository';
+import type { ProductRepository } from '@/application/repositories/product.repository';
+import type { SellerRepository } from '@/application/repositories/seller.repository';
 
 export interface CreateOrderInput {
   buyer_id: string;

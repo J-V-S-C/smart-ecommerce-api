@@ -1,5 +1,5 @@
-import { ProductPresenter } from '../presenters/product.presenter';
-import type { ProductService } from '../../../application/services/product.service';
+import { ProductPresenter } from '@/infra/http/presenters/product.presenter';
+import type { ProductService } from '@/application/services/product.service';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 

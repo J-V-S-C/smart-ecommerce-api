@@ -1,7 +1,7 @@
-import type { ProductRepository } from '../repositories/product.repository';
+import type { ProductRepository } from '@/application/repositories/product.repository';
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-import type { Product } from '../domain/product';
+import type { Product } from '@/application/domain/product';
 
 interface AIInput {
   input: string;

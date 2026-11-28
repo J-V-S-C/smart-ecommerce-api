@@ -1,9 +1,9 @@
 import express from 'express';
-import type { PrismaClient } from '../../generated/prisma/client';
+import type { PrismaClient } from '@/generated/prisma/client';
 
-import { setupSwagger } from '../http/swagger';
-import { errorHandler } from '../http/middlewares/error-handler';
-import { createRouter } from '../http/routes/router';
+import { setupSwagger } from '@/infra/http/swagger';
+import { errorHandler } from '@/infra/http/middlewares/error-handler';
+import { createRouter } from '@/infra/http/routes/router';
 
 export function createApp(prisma: PrismaClient): express.Express {
   const app = express();

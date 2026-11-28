@@ -2,7 +2,7 @@
 /*app.ts*/
 import 'dotenv/config';
 import express, { Express } from 'express';
-import { readPort } from './src/infra/http/server-config';
+import { readPort } from '@/infra/http/server-config';
 
 const PORT = readPort(process.env.PORT);
 const app: Express = express();

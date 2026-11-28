@@ -82,7 +82,7 @@ ausentes retornam `404`. Conflitos de referências no banco atualmente retornam 
 | Recurso  | Caminho       | Campos de criação                                  |
 | -------- | ------------- | -------------------------------------------------- |
 | Product  | `/products`   | `name`, `description`, `category`, `price`         |
-| Buyer    | `/buyers`     | `name`, `balance`                                  |
+| Buyer    | `/buyers`     | `name`, `email`, `password`                                  |
 | Seller   | `/sellers`    | `name`, `email`, `password`, `product_ids` (opcional) |
 | Order    | `/orders`     | `buyer_id`, `seller_id`, `product_ids`                           |
 
@@ -95,11 +95,15 @@ produto em `SellerProducts` ou `AISeller`. Se faltar vendedor ou houver ambiguid
 a migração é interrompida sem alterar dados: resolva as associações legadas antes de
 reaplicar. Aplique a migração antes de iniciar esta versão.
 
-`PATCH` aceita qualquer subconjunto não vazio dos campos de criação. Para `Seller`,
+`PATCH` aceita um subconjunto não vazio dos campos de criação para produtos, vendedores e pedidos.
+Para compradores, o `POST` exige `name`, `email` e `password`; o `PATCH` aceita
+apenas `name` e `balance`. As respostas de compradores preservam `id`, `name` e `balance`,
+sem retornar credenciais. Para `Seller`,
 `email` deve ser válido e único, e `password` deve ter pelo menos 8 caracteres.
 A senha é armazenada com Argon2id; respostas de `GET`, `PATCH` e listagem nunca
-incluem a senha ou seu hash. Vendedores criados antes da migração de credenciais
-continuam sem email e senha até serem atualizados. O preço e
+incluem a senha ou seu hash. O schema atual exige email único e hash de senha em compradores e vendedores.
+Compradores e vendedores novos começam com saldo zero; o domínio restaura
+os saldos persistidos sem criar novas credenciais. O preço e
 o saldo são valores em unidade monetária com até duas casas decimais. `Seller`
 associa produtos existentes; `Order` e `AISeller` referenciam registros
 existentes. Produtos, compradores e vendedores usados em pedidos, ou vendedores e produtos
@@ -123,12 +127,39 @@ para a busca; a resposta é um array de objetos com `name` e `price` formatado
 (por exemplo, `{ "name": "Mouse", "price": "$ 30" }`). Retorna todos os produtos
 encontrados, salvo quando o pedido especifica um limite; sem resultados, retorna `[]`.
 
-Os presenters em `src/infra/presenters` definem os campos das respostas de cada
+Os presenters em `src/infra/http/presenters` definem os campos das respostas de cada
 controller. Validação de entrada e status HTTP permanecem nos controllers.
 
 O cliente Prisma é gerado em `src/generated/prisma` e não é versionado.
 A imagem de produção compila o TypeScript para `dist` durante o build e executa
 somente o JavaScript compilado no runtime.
+
+## Prisma e imports
+
+Os imports internos usam `@/` para `src/`. TypeScript, tsx e Vitest resolvem o
+alias; o build usa `tsc-alias` para converter os imports emitidos para caminhos relativos em `dist`,
+permitindo executar `node dist/server.js` sem um carregador adicional.
+Os mappers em `src/infra/prisma/mappers` convertem os quatro recursos entre
+Prisma e domínio, incluindo valores Decimal, credenciais e relações ordenadas.
+
+Dentro de `backend`, regenere apenas o cliente com:
+
+```bash
+pnpm db:generate
+```
+
+A geração do cliente não altera o banco. Para um banco local descartável,
+`pnpm exec prisma migrate reset --force` **apaga os dados** e aplica todas as
+migrações; use somente com uma `DATABASE_URL` local apropriada. Para o banco
+no Compose, execute `docker compose run --rm --build migrate pnpm exec prisma migrate reset --force`
+com o serviço `db` iniciado. Depois, regenere o cliente no host.
+
+A migração `20261128120000_align_user_domain` adiciona as credenciais de Buyer,
+o saldo de Seller e torna obrigatórias as credenciais de ambos. Caso seja usada
+em um banco com dados, ela interrompe sem apagar registros se faltarem credenciais.
+Nesse cenário, antes de aplicá-la, crie as colunas opcionais `Buyer.email` e
+`Buyer.password_hash` e preencha emails únicos e hashes Argon2id reais em ambos
+os modelos. Não use emails fictícios nem senhas compartilhadas para migrar contas.
 
 ## Testes
 

@@ -1,5 +1,5 @@
-import type { Order } from '../../domain/order';
-import type { OrderChanges, OrderRepository } from '../order.repository';
+import type { Order } from '@/application/domain/order';
+import type { OrderChanges, OrderRepository } from '@/application/repositories/order.repository';
 
 export class InMemoryOrderRepository implements OrderRepository {
   public orders: Order[] = [];

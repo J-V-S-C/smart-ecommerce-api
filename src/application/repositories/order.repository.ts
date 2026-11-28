@@ -1,5 +1,5 @@
-import type { Order } from '../domain/order';
-import type { CrudRepository } from './crud.repository';
+import type { Order } from '@/application/domain/order';
+import type { CrudRepository } from '@/application/repositories/crud.repository';
 
 export type OrderChanges = Partial<Pick<Order, 'buyer_id' | 'seller_id' | 'product_ids'>>;
 

@@ -1,6 +1,6 @@
 import type { Express } from 'express';
 import swaggerUi from 'swagger-ui-express';
-import { openApiDocument } from './openapi';
+import { openApiDocument } from '@/infra/http/openapi';
 
 export function setupSwagger(app: Express): void {
   app.get('/openapi.json', (_request, response) => response.json(openApiDocument));

@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler } from 'express';
-import { AppError } from '../../../application/errors/error';
+import { AppError } from '@/application/errors/error';
 
 const errorStatusMap: Record<string, number> = {
   NOT_FOUND: 404,

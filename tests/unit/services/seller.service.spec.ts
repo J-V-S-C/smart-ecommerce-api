@@ -1,7 +1,7 @@
 import argon2 from 'argon2';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { InMemorySellerRepository } from '../../../src/application/repositories/in-memory/in-memory.seller.repository';
-import { SellerService } from '../../../src/application/services/seller.service';
+import { InMemorySellerRepository } from '@/application/repositories/in-memory/in-memory.seller.repository';
+import { SellerService } from '@/application/services/seller.service';
 
 describe('SellerService', () => {
   let repository: InMemorySellerRepository;

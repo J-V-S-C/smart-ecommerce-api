@@ -5,8 +5,9 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../../src/generated/prisma/client';
-import { createApp } from '../../src/infra/composition/create-app';
+import { PrismaClient } from '@/generated/prisma/client';
+import { hashPassword } from '@/application/domain/auth';
+import { createApp } from '@/infra/composition/create-app';
 
 // Only an explicitly supplied test database is used, in a private temporary schema.
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -41,6 +42,14 @@ describe.skipIf(!connectionString)('PostgreSQL migrations and product API', () =
     await migrate('20261125000000_product_publication_and_media');
     await migrate('20261126000000_product_stock_quantity');
     await migrate('20261128000000_order_seller_and_products');
+    await expect(migrate('20261128120000_align_user_domain')).rejects.toThrow('Backfill Buyer and Seller');
+    await client.query('ROLLBACK');
+    // Explicit fixture onboarding, never synthetic credentials in production migrations.
+    const passwordHash = await hashPassword('legacy-test-password');
+    await client.query('ALTER TABLE "Buyer" ADD COLUMN "email" TEXT, ADD COLUMN "password_hash" TEXT');
+    await client.query('UPDATE "Buyer" SET "email" = $1, "password_hash" = $2', ['legacy-buyer@example.com', passwordHash]);
+    await client.query('UPDATE "Seller" SET "email" = $1, "password_hash" = $2', ['legacy-seller@example.com', passwordHash]);
+    await migrate('20261128120000_align_user_domain');
     prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
     await prisma.$connect();
     server = createApp(prisma).listen(0, '127.0.0.1');
@@ -66,7 +75,7 @@ describe.skipIf(!connectionString)('PostgreSQL migrations and product API', () =
 
   it('upgrades existing products and sellers without losing legacy relationships', async () => {
     expect(await prisma.product.findUnique({ where: { id: legacyProductId } })).toMatchObject({ name: 'Legacy notebook', stockQuantity: 0, isPublished: false, imageURLs: [], brand: '' });
-    expect(await prisma.seller.findUnique({ where: { id: legacySellerId } })).toMatchObject({ email: null, passwordHash: null });
+    expect(await prisma.seller.findUnique({ where: { id: legacySellerId } })).toMatchObject({ email: 'legacy-seller@example.com', passwordHash: expect.stringContaining('$argon2id$') });
     expect(await prisma.aISeller.count()).toBe(1);
   });
 
@@ -82,8 +91,8 @@ describe.skipIf(!connectionString)('PostgreSQL migrations and product API', () =
     const { id } = await created.json() as { id: string };
     expect(await (await request(`/orders/${id}`)).json()).toEqual({ id, ...input });
     expect(await (await request('/orders')).json()).toEqual(expect.arrayContaining([{ id, ...input }]));
-    const buyer = await prisma.buyer.create({ data: { id: randomUUID(), name: 'New buyer', balance: 0 } });
-    const seller = await prisma.seller.create({ data: { id: randomUUID(), name: 'New seller' } });
+    const buyer = await prisma.buyer.create({ data: { id: randomUUID(), name: 'New buyer', balance: 0, email: 'new-buyer@example.com', passwordHash: await hashPassword('test-password') } });
+    const seller = await prisma.seller.create({ data: { id: randomUUID(), name: 'New seller', email: 'new-seller@example.com', passwordHash: await hashPassword('test-password') } });
     const updatedInput = { buyer_id: buyer.id, seller_id: seller.id, product_ids: [legacyProductId, productId] };
     const updated = await request(`/orders/${id}`, 'PATCH', updatedInput);
     expect(updated.status).toBe(200);

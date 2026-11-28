@@ -1,11 +1,11 @@
-import type { Product } from '../../domain/product';
+import type { Product } from '@/application/domain/product';
 import type {
   ProductChanges,
   ProductRepository,
   ProductSearchQuery,
-} from '../product.repository';
-import { filterAndSortProducts } from '../product-search';
-import { Buyer } from '../../domain/buyer';
+} from '@/application/repositories/product.repository';
+import { filterAndSortProducts } from '@/application/repositories/product-search';
+import { Buyer } from '@/application/domain/buyer';
 
 export class InMemoryProductRepository implements ProductRepository {
   public products: Product[] = [];

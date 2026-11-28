@@ -1,7 +1,7 @@
-import { SellerPresenter } from '../http/presenters/seller.presenter';
+import { SellerPresenter } from '@/infra/http/presenters/seller.presenter';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import type { SellerService } from '../../application/services/seller.service';
+import type { SellerService } from '@/application/services/seller.service';
 
 const idSchema = z.object({ id: z.uuid() });
 const createSchema = z.object({

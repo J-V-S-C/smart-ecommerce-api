@@ -1,5 +1,5 @@
-import type { Product, ProductProps } from '../domain/product';
-import type { CrudRepository } from './crud.repository';
+import type { Product, ProductProps } from '@/application/domain/product';
+import type { CrudRepository } from '@/application/repositories/crud.repository';
 
 export type ProductChanges = Partial<ProductProps>;
 
