@@ -4,6 +4,7 @@ import { AppError } from '@/application/errors/error';
 const errorStatusMap: Record<string, number> = {
   NOT_FOUND: 404,
   VALIDATION_ERROR: 400,
+  INSUFFICIENT_BALANCE_ERROR: 409,
   UNAUTHORIZED: 401,
   INTERNAL_SERVER_ERROR: 500,
 };

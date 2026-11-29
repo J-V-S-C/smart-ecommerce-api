@@ -50,6 +50,10 @@ describe.skipIf(!connectionString)('PostgreSQL migrations and product API', () =
     await client.query('UPDATE "Buyer" SET "email" = $1, "password_hash" = $2', ['legacy-buyer@example.com', passwordHash]);
     await client.query('UPDATE "Seller" SET "email" = $1, "password_hash" = $2', ['legacy-seller@example.com', passwordHash]);
     await migrate('20261128120000_align_user_domain');
+    await migrate('20261128130000_product_seller_id');
+    await client.query('UPDATE "Product" SET "seller_id" = $1', [legacySellerId]);
+    await migrate('20261128140000_require_product_seller');
+    await migrate('20261128150000_money_integer_cents');
     prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }, { schema }) });
     await prisma.$connect();
     server = createApp(prisma).listen(0, '127.0.0.1');
@@ -79,11 +83,11 @@ describe.skipIf(!connectionString)('PostgreSQL migrations and product API', () =
     expect(await prisma.aISeller.count()).toBe(1);
   });
 
-  it('preserves legacy orders and persists all identifiers through order CRUD', async () => {
+  it('preserves legacy orders and persists immutable orders with all identifiers', async () => {
     expect(await (await request(`/orders/${legacyOrderId}`)).json()).toEqual({
       id: legacyOrderId, buyer_id: legacyBuyerId, seller_id: legacySellerId, product_ids: [legacyProductId],
     });
-    const createdProduct = await request('/products', 'POST', { name: 'Second product', description: '', category: 'Tests', price: 1 });
+    const createdProduct = await request('/products', 'POST', { sellerId: legacySellerId, name: 'Second product', description: '', category: 'Tests', price: 1 });
     const { id: productId } = await createdProduct.json() as { id: string };
     const input = { buyer_id: legacyBuyerId, seller_id: legacySellerId, product_ids: [productId, legacyProductId, productId] };
     const created = await request('/orders', 'POST', input);
@@ -91,24 +95,14 @@ describe.skipIf(!connectionString)('PostgreSQL migrations and product API', () =
     const { id } = await created.json() as { id: string };
     expect(await (await request(`/orders/${id}`)).json()).toEqual({ id, ...input });
     expect(await (await request('/orders')).json()).toEqual(expect.arrayContaining([{ id, ...input }]));
-    const buyer = await prisma.buyer.create({ data: { id: randomUUID(), name: 'New buyer', balance: 0, email: 'new-buyer@example.com', passwordHash: await hashPassword('test-password') } });
-    const seller = await prisma.seller.create({ data: { id: randomUUID(), name: 'New seller', email: 'new-seller@example.com', passwordHash: await hashPassword('test-password') } });
-    const updatedInput = { buyer_id: buyer.id, seller_id: seller.id, product_ids: [legacyProductId, productId] };
-    const updated = await request(`/orders/${id}`, 'PATCH', updatedInput);
-    expect(updated.status).toBe(200);
-    expect(await updated.json()).toEqual({ id, ...updatedInput });
-    expect((await request(`/orders/${id}`, 'PATCH', { product_ids: [randomUUID()] })).status).toBe(500);
-    expect(await (await request(`/orders/${id}`)).json()).toEqual({ id, ...updatedInput });
-    await expect(prisma.product.delete({ where: { id: productId } })).rejects.toThrow();
-    await expect(prisma.seller.delete({ where: { id: seller.id } })).rejects.toThrow();
-    expect((await request(`/orders/${id}`, 'DELETE')).status).toBe(204);
-    expect(await prisma.orderProduct.count({ where: { orderId: id } })).toBe(0);
-    expect((await request(`/orders/${id}`)).status).toBe(404);
-    expect((await request(`/products/${productId}`, 'DELETE')).status).toBe(204);
+    expect((await request(`/orders/${id}`, 'PATCH', { product_ids: [randomUUID()] })).status).toBe(404);
+    expect((await request(`/orders/${id}`, 'DELETE')).status).toBe(404);
+    expect(await (await request(`/orders/${id}`)).json()).toEqual({ id, ...input });
+    expect(await prisma.orderProduct.count({ where: { orderId: id } })).toBe(3);
   });
 
   it('persists product fields, publication and search visibility through the real API', async () => {
-    const input = { name: 'Óculos Aurora', description: 'Lentes polarizadas', category: 'Acessórios', price: 149.90, stockQuantity: 12, brand: 'Aurora', imageURLs: ['https://example.com/oculos.jpg'] };
+    const input = { sellerId: legacySellerId, name: 'Óculos Aurora', description: 'Lentes polarizadas', category: 'Acessórios', price: 14990, stockQuantity: 12, brand: 'Aurora', imageURLs: ['https://example.com/oculos.jpg'] };
     const created = await request('/products', 'POST', input);
     expect(created.status).toBe(201);
     const { id } = await created.json() as { id: string };
@@ -121,9 +115,9 @@ describe.skipIf(!connectionString)('PostgreSQL migrations and product API', () =
     expect(await published.json()).toEqual({ ...expected, isPublished: true });
     expect(await (await request('/products/search?name=oculos&category=acessorios&sortBy=price&limit=1')).json()).toEqual([{ ...expected, isPublished: true }]);
 
-    const updated = await request(`/products/${id}`, 'PATCH', { brand: 'Aurora Pro', imageURLs: [], price: 129.90, stockQuantity: 0 });
+    const updated = await request(`/products/${id}`, 'PATCH', { brand: 'Aurora Pro', imageURLs: [], price: 12990, stockQuantity: 0 });
     expect(updated.status).toBe(200);
-    expect(await updated.json()).toEqual({ ...expected, isPublished: true, brand: 'Aurora Pro', imageURLs: [], price: 129.90, stockQuantity: 0 });
+    expect(await updated.json()).toEqual({ ...expected, isPublished: true, brand: 'Aurora Pro', imageURLs: [], price: 12990, stockQuantity: 0 });
     expect(await prisma.product.findUnique({ where: { id } })).toMatchObject({ isPublished: true, brand: 'Aurora Pro', imageURLs: [], stockQuantity: 0 });
     expect((await request(`/products/${id}`, 'PATCH', { imageURLs: ['invalid'] })).status).toBe(400);
     const unpublished = await request(`/products/${id}/unpublish`, 'PATCH');
@@ -136,7 +130,7 @@ describe.skipIf(!connectionString)('PostgreSQL migrations and product API', () =
   });
 
   it('defaults omitted stock to zero and enforces nonnegative stock in PostgreSQL', async () => {
-    const created = await request('/products', 'POST', { name: 'Stock test', description: '', category: 'Tests', price: 1 });
+    const created = await request('/products', 'POST', { sellerId: legacySellerId, name: 'Stock test', description: '', category: 'Tests', price: 1 });
     expect(created.status).toBe(201);
     const { id } = await created.json() as { id: string };
     expect(await (await request(`/products/${id}`)).json()).toMatchObject({ stockQuantity: 0 });

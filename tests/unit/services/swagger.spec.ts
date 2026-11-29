@@ -37,9 +37,9 @@ describe('Swagger', () => {
   });
 
   it('accepts the documented creation examples through the real routes and controllers', async () => {
-    const productCreate = vi.fn(async ({ data }) => ({ ...data, price: { toNumber: () => data.price } }));
-    const buyerCreate = vi.fn(async ({ data }) => ({ ...data, balance: { toNumber: () => data.balance } }));
-    const sellerCreate = vi.fn(async ({ data }) => ({ ...data, balance: { toNumber: () => data.balance }, products: [] }));
+    const productCreate = vi.fn(async ({ data }) => ({ ...data, price: data.price }));
+    const buyerCreate = vi.fn(async ({ data }) => ({ ...data, balance: data.balance }));
+    const sellerCreate = vi.fn(async ({ data }) => ({ ...data, balance: data.balance, products: [] }));
     const orderCreate = vi.fn(async ({ data }) => ({ ...data, products: data.products.create }));
     const base = await start({ product: { create: productCreate }, buyer: { create: buyerCreate }, seller: { create: sellerCreate }, order: { create: orderCreate } });
     const document = await (await fetch(`${base}/openapi.json`)).json() as {
@@ -53,17 +53,17 @@ describe('Swagger', () => {
       expect(id).toMatch(/^[0-9a-f-]{36}$/);
       return id;
     };
-    const productId = await create('/products');
+    const sellerId = await create('/sellers');
+    const productId = await create('/products', { sellerId });
     expect(productCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ stockQuantity: 10 }) });
     const buyerId = await create('/buyers');
-    const sellerId = await create('/sellers', { product_ids: [productId] });
     await create('/orders', { product_ids: [productId], buyer_id: buyerId, seller_id: sellerId });
     expect(orderCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ buyerId, sellerId, products: { create: [{ productId, position: 0 }] } }), include: expect.any(Object) });
     expect(sellerCreate.mock.calls[0][0].data.passwordHash).toContain('$argon2id$');
   });
 
   it('routes publication actions to the existing controller', async () => {
-    const update = vi.fn(async ({ where }) => ({ id: where.id, name: 'Notebook Aurora 14', description: '', category: 'Notebooks', price: { toNumber: () => 3499.90 }, isPublished: true, imageURLs: [], brand: '', stockQuantity: 10 }));
+    const update = vi.fn(async ({ where }) => ({ id: where.id, name: 'Notebook Aurora 14', description: '', category: 'Notebooks', price: 349990, isPublished: true, imageURLs: [], brand: '', stockQuantity: 10 }));
     const base = await start({ product: { update } });
     const id = 'a1b2c3d4-1111-4111-8111-111111111111';
     for (const [action, isPublished] of [['publish', true], ['unpublish', false]] as const) {

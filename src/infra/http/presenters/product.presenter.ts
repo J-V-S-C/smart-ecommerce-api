@@ -12,6 +12,7 @@ export class ProductPresenter {
       isPublished: product.isPublished,
       imageURLs: product.imageURLs,
       brand: product.brand,
+      sellerId: product.sellerId,
     };
   }
 }

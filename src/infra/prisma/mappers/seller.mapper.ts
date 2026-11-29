@@ -7,7 +7,7 @@ type SellerRow = Prisma.SellerGetPayload<{ include: typeof sellerInclude }>;
 export class PrismaSellerMapper {
   static toDomain(row: SellerRow): Seller {
     return Seller.restore(row.id, row.name, row.email, row.passwordHash,
-      row.balance.toNumber(), row.products.map((product) => product.id));
+      row.balance, row.products.map((product) => product.id));
   }
 
   static toPrisma(seller: Seller): Prisma.SellerCreateInput {

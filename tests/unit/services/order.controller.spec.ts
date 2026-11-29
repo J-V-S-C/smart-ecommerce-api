@@ -51,7 +51,7 @@ describe('OrderController', () => {
     expect(result.result.statusCode).toBe(400);
   });
 
-  it('returns all identifiers and preserves omitted fields on partial updates', async () => {
+  it('returns all identifiers on creation, lookup and listing', async () => {
     const orders = controller();
     const created = response();
     await orders.createOrder(request(input), created.res);
@@ -61,30 +61,8 @@ describe('OrderController', () => {
     await orders.getOrderById(request({}, id), found.res);
     expect(found.result.body).toEqual({ id, ...input });
 
-    const seller_id = randomUUID();
-    const updated = response();
-    await orders.updateOrder(request({ seller_id }, id), updated.res);
-    expect(updated.result.body).toEqual({ id, ...input, seller_id });
-    const product_ids = [randomUUID()];
-    const replaced = response();
-    await orders.updateOrder(request({ product_ids }, id), replaced.res);
-    expect(replaced.result.body).toEqual({
-      id,
-      ...input,
-      seller_id,
-      product_ids,
-    });
-    for (const body of [
-      {},
-      { product_id: randomUUID() },
-      { product_ids: [] },
-    ]) {
-      const invalid = response();
-      await orders.updateOrder(request(body, id), invalid.res);
-      expect(invalid.result.statusCode).toBe(400);
-    }
     const listed = response();
     await orders.listOrders(request(), listed.res);
-    expect(listed.result.body).toEqual([replaced.result.body]);
+    expect(listed.result.body).toEqual([{ id, ...input }]);
   });
 });

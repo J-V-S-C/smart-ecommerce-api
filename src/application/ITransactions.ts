@@ -3,15 +3,15 @@ import type { OrderRepository } from '@/application/repositories/order.repositor
 import type { ProductRepository } from '@/application/repositories/product.repository';
 import type { SellerRepository } from '@/application/repositories/seller.repository';
 
-export interface TransactionRepositories {
+export interface PurchaseTransactionRepositories {
   productRepository: ProductRepository;
   sellerRepository: SellerRepository;
   buyerRepository: BuyerRepository;
   orderRepository: OrderRepository;
 }
 
-export interface UnitOfWork {
-  execute<T>(
-    operation: (repositories: TransactionRepositories) => Promise<T>,
-  ): Promise<T>;
+export interface IPurchaseTransaction {
+  execute(
+    operation: (repositories: PurchaseTransactionRepositories) => Promise<void>,
+  ): Promise<void>;
 }

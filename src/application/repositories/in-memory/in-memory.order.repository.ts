@@ -1,5 +1,5 @@
 import type { Order } from '@/application/domain/order';
-import type { OrderChanges, OrderRepository } from '@/application/repositories/order.repository';
+import type { OrderRepository } from '@/application/repositories/order.repository';
 
 export class InMemoryOrderRepository implements OrderRepository {
   public orders: Order[] = [];
@@ -17,17 +17,4 @@ export class InMemoryOrderRepository implements OrderRepository {
     return [...this.orders];
   }
 
-  async update(id: string, changes: OrderChanges): Promise<Order | null> {
-    const order = await this.findById(id);
-    if (!order) return null;
-    Object.assign(order, changes);
-    return order;
-  }
-
-  async delete(id: string): Promise<boolean> {
-    const index = this.orders.findIndex((order) => order.id === id);
-    if (index === -1) return false;
-    this.orders.splice(index, 1);
-    return true;
-  }
 }

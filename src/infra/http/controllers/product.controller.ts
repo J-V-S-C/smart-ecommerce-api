@@ -2,16 +2,18 @@ import { ProductPresenter } from '@/infra/http/presenters/product.presenter';
 import type { ProductService } from '@/application/services/product.service';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { MAX_MONEY_CENTS } from '@/application/moneyMaxLimit';
 
 const createProductSchema = z.object({
   name: z.string().min(1),
   description: z.string(),
   category: z.string().min(1),
-  price: z.number().positive().max(9_999_999_999.99).multipleOf(0.01),
+  price: z.number().int().positive().max(MAX_MONEY_CENTS),
   stockQuantity: z.number().int().min(0).max(2_147_483_647).optional(),
   isPublished: z.boolean().optional(),
   imageURLs: z.array(z.url()).optional(),
   brand: z.string().optional(),
+  sellerId: z.uuid(),
 });
 
 const getProductByIdSchema = z.object({

@@ -28,6 +28,7 @@ function request(body: unknown = {}, id?: string): Request {
 }
 
 const input = {
+  sellerId: 'a1b2c3d4-3333-4333-8333-333333333333',
   name: 'Keyboard',
   description: 'Mechanical',
   category: 'peripherals',
@@ -40,6 +41,57 @@ describe('ProductController stock quantity', () => {
     controller = new ProductController(
       new ProductService(new InMemoryProductRepository()),
     );
+  });
+
+  it('preserves sellerId through creation, reads, listing, search and partial updates', async () => {
+    const sellerId = 'a1b2c3d4-3333-4333-8333-333333333333';
+    const created = response();
+    await controller.createProduct(request({ ...input, sellerId }), created.res);
+    expect(created.result.statusCode).toBe(201);
+    const { id } = created.result.body as { id: string };
+    const found = response();
+    await controller.getProductById(request({}, id), found.res);
+    expect(found.result.body).toMatchObject({ id, sellerId });
+    const updated = response();
+    await controller.updateProduct(request({ isPublished: true }, id), updated.res);
+    expect(updated.result.body).toMatchObject({ sellerId });
+    for (const method of ['listProducts', 'searchProducts'] as const) {
+      const result = response();
+      await controller[method](request(), result.res);
+      expect(result.result.body).toMatchObject([{ id, sellerId }]);
+    }
+    const replacement = 'a1b2c3d4-4444-4444-8444-444444444444';
+    const reassigned = response();
+    await controller.updateProduct(request({ sellerId: replacement }, id), reassigned.res);
+    expect(reassigned.result.body).toMatchObject({ sellerId: replacement });
+    const cleared = response();
+    await controller.updateProduct(request({ sellerId: null }, id), cleared.res);
+    expect(cleared.result.statusCode).toBe(400);
+    const preserved = response();
+    await controller.getProductById(request({}, id), preserved.res);
+    expect(preserved.result.body).toMatchObject({ sellerId: replacement });
+  });
+
+  it('rejects creation without sellerId', async () => {
+    const { sellerId, ...withoutSeller } = input;
+    const result = response();
+    await controller.createProduct(request(withoutSeller), result.res);
+    expect(result.result.statusCode).toBe(400);
+  });
+
+  it.each(['invalid', 123, true, null])('rejects invalid sellerId %s on creation and update', async (sellerId) => {
+    const created = response();
+    await controller.createProduct(request(input), created.res);
+    const { id } = created.result.body as { id: string };
+    const invalidCreate = response();
+    await controller.createProduct(request({ ...input, sellerId }), invalidCreate.res);
+    expect(invalidCreate.result.statusCode).toBe(400);
+    const invalidUpdate = response();
+    await controller.updateProduct(request({ sellerId }, id), invalidUpdate.res);
+    expect(invalidUpdate.result.statusCode).toBe(400);
+    const found = response();
+    await controller.getProductById(request({}, id), found.res);
+    expect(found.result.body).toMatchObject({ sellerId: input.sellerId });
   });
 
   it.each([undefined, 0, 12, 2_147_483_647])(

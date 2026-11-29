@@ -51,6 +51,12 @@ Crie primeiro um produto, um comprador e um vendedor, copie os IDs retornados e 
 nos pedidos e nas associações de produtos a vendedores. Vendedores podem ser
 criados com `product_ids: []`. A busca `/ai` requer `GEMINI_API_KEY` válida.
 
+`sellerId` é um UUID obrigatório na criação de produtos e nas respostas.
+No `PATCH`, pode ser omitido para preservar o vendedor atual, mas não aceita `null`.
+Crie o vendedor antes do produto. O schema exige uma referência a um vendedor existente.
+A migração `20261128130000_product_seller_id` adiciona a coluna e
+`20261128140000_require_product_seller` a torna obrigatória, com índice e chave
+estrangeira. Produtos existentes precisam ter um vendedor válido antes da segunda migração.
 Produtos são criados como rascunho (`isPublished: false`), mesmo se o corpo de
 criação informar `isPublished: true`. `brand` e `imageURLs` são opcionais e
 persistidos, com padrões `""` e `[]`. O campo opcional `stockQuantity` informa
@@ -59,7 +65,7 @@ definido no `POST`, atualizado no `PATCH` e aparece nas respostas de produtos.
 A migração de estoque mantém os produtos existentes com quantidade 0 e impede
 valores negativos no banco. Aplique-a antes de iniciar esta versão.
 O estoque é global por produto, inclusive quando associado a vários vendedores.
-Pedidos ainda não validam nem descontam estoque automaticamente.
+A criação de pedidos exige produtos publicados com estoque disponível.
 
 `PATCH /products/:id` permite alterar esses campos e o estado de publicação; `PATCH /products/:id/publish` e
 `PATCH /products/:id/unpublish` também persistem esse estado. Busca e IA retornam
@@ -74,8 +80,9 @@ Erros internos e conflitos de banco usam o tratamento padrão do Express e retor
 
 ### Recursos
 
-Todos os recursos oferecem `POST /`, `GET /`, `GET /:id`, `PATCH /:id` e
-`DELETE /:id`. O `POST` responde `201` com `{ "id": "..." }`; o `DELETE`
+Todos os recursos oferecem `POST /`, `GET /` e `GET /:id`.
+Produtos, compradores e vendedores também oferecem `PATCH /:id` e `DELETE /:id`.
+Pedidos não oferecem atualização nem exclusão. O `POST` responde `201` com `{ "id": "..." }`; o `DELETE`
 responde `204` quando remove o registro. IDs inválidos retornam `400`, registros
 ausentes retornam `404`. Conflitos de referências no banco atualmente retornam `500`.
 
@@ -87,15 +94,15 @@ ausentes retornam `404`. Conflitos de referências no banco atualmente retornam 
 | Order    | `/orders`     | `buyer_id`, `seller_id`, `product_ids`                           |
 
 Pedidos recebem e retornam `buyer_id`, `seller_id` e `product_ids` (array não vazio de UUIDs).
-No `PATCH`, `product_ids` substitui a lista completa; os outros campos omitidos são preservados.
-A ordem e repetições dos IDs são preservadas. O CRUD não executa pagamento nem altera saldos ou estoque.
+A ordem e repetições dos IDs são preservadas. A criação de pedidos transfere saldo do comprador ao vendedor e reduz o estoque
+em uma transação. O registro da compra não pode ser alterado ou excluído pela API.
 A migração `20261128000000_order_seller_and_products` preserva cada produto dos pedidos
 antigos e atribui o vendedor apenas quando existe exatamente um vendedor associado ao
 produto em `SellerProducts` ou `AISeller`. Se faltar vendedor ou houver ambiguidade,
 a migração é interrompida sem alterar dados: resolva as associações legadas antes de
 reaplicar. Aplique a migração antes de iniciar esta versão.
 
-`PATCH` aceita um subconjunto não vazio dos campos de criação para produtos, vendedores e pedidos.
+`PATCH` aceita um subconjunto não vazio dos campos de criação para produtos e vendedores.
 Para compradores, o `POST` exige `name`, `email` e `password`; o `PATCH` aceita
 apenas `name` e `balance`. As respostas de compradores preservam `id`, `name` e `balance`,
 sem retornar credenciais. Para `Seller`,
@@ -104,7 +111,9 @@ A senha é armazenada com Argon2id; respostas de `GET`, `PATCH` e listagem nunca
 incluem a senha ou seu hash. O schema atual exige email único e hash de senha em compradores e vendedores.
 Compradores e vendedores novos começam com saldo zero; o domínio restaura
 os saldos persistidos sem criar novas credenciais. O preço e
-o saldo são valores em unidade monetária com até duas casas decimais. `Seller`
+o saldo são centavos inteiros, armazenados como `Int`: `1000` representa 10,00.
+O preço deve ser positivo e o saldo não negativo; o limite de ambos é 2147483647
+centavos (limite do INTEGER do PostgreSQL). `Seller`
 associa produtos existentes; `Order` e `AISeller` referenciam registros
 existentes. Produtos, compradores e vendedores usados em pedidos, ou vendedores e produtos
 usados em `AISeller`, não podem ser excluídos até que as referências sejam
@@ -124,7 +133,7 @@ GET /products/search?name=oculos&sortBy=price&sortOrder=asc
 
 `POST /ai` recebe `{ "input": "..." }`. A IA extrai os filtros e a ordenação
 para a busca; a resposta é um array de objetos com `name` e `price` formatado
-(por exemplo, `{ "name": "Mouse", "price": "$ 30" }`). Retorna todos os produtos
+(por exemplo, `{ "name": "Mouse", "price": "$ 0.30" }`). Retorna todos os produtos
 encontrados, salvo quando o pedido especifica um limite; sem resultados, retorna `[]`.
 
 Os presenters em `src/infra/http/presenters` definem os campos das respostas de cada
@@ -134,13 +143,20 @@ O cliente Prisma é gerado em `src/generated/prisma` e não é versionado.
 A imagem de produção compila o TypeScript para `dist` durante o build e executa
 somente o JavaScript compilado no runtime.
 
+Saldo insuficiente retorna HTTP `409` com `code: "INSUFFICIENT_BALANCE_ERROR"`.
+A migração `20261128150000_money_integer_cents` converte as colunas monetárias
+para INTEGER e preserva os valores inteiros existentes como centavos. Ela rejeita
+frações e valores fora da faixa; não tenta adivinhar a unidade de dados antigos.
+Se houver valores legados em unidade monetária, converta-os explicitamente para
+centavos antes de aplicar essa migração. Ela não é aplicada pela geração do cliente.
+
 ## Prisma e imports
 
 Os imports internos usam `@/` para `src/`. TypeScript, tsx e Vitest resolvem o
 alias; o build usa `tsc-alias` para converter os imports emitidos para caminhos relativos em `dist`,
 permitindo executar `node dist/server.js` sem um carregador adicional.
 Os mappers em `src/infra/prisma/mappers` convertem os quatro recursos entre
-Prisma e domínio, incluindo valores Decimal, credenciais e relações ordenadas.
+Prisma e domínio, incluindo valores em centavos inteiros, credenciais e relações ordenadas.
 
 Dentro de `backend`, regenere apenas o cliente com:
 

@@ -4,7 +4,7 @@ import type { Prisma, Product as PrismaProduct } from '@/generated/prisma/client
 export class PrismaProductMapper {
   static toDomain(row: PrismaProduct): Product {
     return new Product(row.id, row.name, row.description, row.category,
-      row.price.toNumber(), row.isPublished, row.imageURLs, row.brand, row.stockQuantity);
+      row.price, row.isPublished, row.imageURLs, row.brand, row.stockQuantity, row.sellerId);
   }
 
   static toPrisma(product: Product): Prisma.ProductUncheckedCreateInput {
@@ -18,6 +18,7 @@ export class PrismaProductMapper {
       isPublished: product.isPublished,
       imageURLs: product.imageURLs,
       brand: product.brand,
+      sellerId: product.sellerId,
     };
   }
 }

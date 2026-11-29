@@ -18,6 +18,7 @@ export class ProductService {
     brand,
     imageURLs,
     stockQuantity,
+    sellerId,
   }: CreateProductInput): Promise<string> {
     const product = Product.create({
       name,
@@ -27,6 +28,7 @@ export class ProductService {
       brand,
       imageURLs,
       stockQuantity,
+      sellerId,
     });
     await this.productRepository.create(product);
     return product.id;

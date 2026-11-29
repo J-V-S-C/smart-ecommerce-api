@@ -13,25 +13,26 @@ model Product {
   name          String
   description   String
   category      String
-  price         Decimal        @db.Decimal(12, 2)
+  price         Int
   stockQuantity Int            @default(0)
   isPublished   Boolean        @default(false)
   imageURLs     String[]       @default([])
   brand         String         @default("")
-  sellers       Seller[]       @relation("SellerProducts")
+  sellerId      String         @map("seller_id") @db.Uuid
+  seller        Seller         @relation(fields: [sellerId], references: [id])
   orders        OrderProduct[]
-  aiSellers     AISeller[]
+
+  @@index([sellerId])
 }
 
 model Seller {
-  id           String     @id @db.Uuid
+  id           String    @id @db.Uuid
   name         String
-  email        String     @unique
-  passwordHash String     @map("password_hash")
-  balance      Decimal    @default(0) @db.Decimal(12, 2)
-  products     Product[]  @relation("SellerProducts")
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  balance      Int       @default(0)
   orders       Order[]
-  aiSellers    AISeller[]
+  products     Product[]
 }
 
 model Buyer {
@@ -39,7 +40,7 @@ model Buyer {
   name         String
   email        String  @unique
   passwordHash String  @map("password_hash")
-  balance      Decimal @default(0) @db.Decimal(12, 2)
+  balance      Int     @default(0)
   orders       Order[]
 }
 
@@ -63,16 +64,5 @@ model OrderProduct {
   product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@id([orderId, position])
-  @@index([productId])
-}
-
-model AISeller {
-  id        String  @id @db.Uuid
-  sellerId  String  @map("seller_id") @db.Uuid
-  productId String  @map("product_id") @db.Uuid
-  seller    Seller  @relation(fields: [sellerId], references: [id], onDelete: Restrict)
-  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
-
-  @@index([sellerId])
   @@index([productId])
 }

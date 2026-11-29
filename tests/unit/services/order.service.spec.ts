@@ -39,22 +39,4 @@ describe('OrderService', () => {
     ]);
   });
 
-  it('updates an existing order and returns null for an unknown id', async () => {
-    const id = await service.createOrder({ buyer_id: 'buyer-1', seller_id: 'seller-1', product_ids: ['product-1', 'product-3'] });
-
-    await expect(service.updateOrder(id, { buyer_id: 'buyer-2', seller_id: 'seller-1', product_ids: ['product-2', 'product-3'] })).resolves.toMatchObject({
-      id,
-      buyer_id: 'buyer-2',
-      seller_id: 'seller-1', product_ids: ['product-2', 'product-3'],
-    });
-    await expect(service.updateOrder('unknown', { buyer_id: 'buyer-3' })).resolves.toBeNull();
-  });
-
-  it('deletes an existing order and returns false for an unknown id', async () => {
-    const id = await service.createOrder({ buyer_id: 'buyer-1', seller_id: 'seller-1', product_ids: ['product-1', 'product-3'] });
-
-    await expect(service.deleteOrder(id)).resolves.toBe(true);
-    await expect(service.findOrderById(id)).resolves.toBeNull();
-    await expect(service.deleteOrder('unknown')).resolves.toBe(false);
-  });
 });

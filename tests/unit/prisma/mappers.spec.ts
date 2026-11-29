@@ -3,7 +3,6 @@ import { Buyer } from '@/application/domain/buyer';
 import { Seller } from '@/application/domain/seller';
 import { Product } from '@/application/domain/product';
 import { Order } from '@/application/domain/order';
-import { Prisma } from '@/generated/prisma/client';
 import { PrismaBuyerMapper } from '@/infra/prisma/mappers/buyer.mapper';
 import { PrismaSellerMapper } from '@/infra/prisma/mappers/seller.mapper';
 import { PrismaProductMapper } from '@/infra/prisma/mappers/product.mapper';
@@ -11,7 +10,6 @@ import { PrismaOrderMapper } from '@/infra/prisma/mappers/order.mapper';
 import { BuyerPresenter } from '@/infra/http/presenters/buyer.presenter';
 import { SellerPresenter } from '@/infra/http/presenters/seller.presenter';
 
-const decimal = (value: number) => new Prisma.Decimal(value);
 
 describe('Prisma mappers', () => {
   it('persists buyer credentials and restores password verification and balance behavior', async () => {
@@ -19,10 +17,10 @@ describe('Prisma mappers', () => {
     const data = PrismaBuyerMapper.toPrisma(buyer);
     expect(data.email).toBe('buyer@example.com');
     expect(data.passwordHash).not.toBe('test-password');
-    const restored = PrismaBuyerMapper.toDomain({ ...data, balance: decimal(100.25) });
+    const restored = PrismaBuyerMapper.toDomain({ ...data, balance: 10025 });
     expect(await restored.verifyPassword('test-password')).toBe(true);
-    restored.decreaseBalance(25);
-    expect(restored.balance).toBe(75.25);
+    restored.decreaseBalance(2500);
+    expect(restored.balance).toBe(7525);
     expect(BuyerPresenter.toHTTP(restored)).not.toHaveProperty('passwordHash');
   });
 
@@ -34,7 +32,7 @@ describe('Prisma mappers', () => {
     expect(data.products).toEqual({ connect: [{ id: 'product-2' }, { id: 'product-1' }] });
     const restored = PrismaSellerMapper.toDomain({
       id: seller.id, name: seller.name, email: seller.email,
-      passwordHash: seller.passwordHash, balance: decimal(Number(data.balance)),
+      passwordHash: seller.passwordHash, balance: Number(data.balance),
       products: [{ id: 'product-2' }, { id: 'product-1' }],
     });
     expect(restored.balance).toBe(30);
@@ -44,15 +42,17 @@ describe('Prisma mappers', () => {
     expect(SellerPresenter.toHTTP(restored)).not.toHaveProperty('passwordHash');
   });
 
-  it('preserves decimal prices, stock, publication and media', () => {
-    const product = new Product('product-1', 'Product', 'Description', 'Category', 12.34,
-      true, ['https://example.com/image.png'], 'Brand', 7);
+  it('preserves prices in integer cents, stock, publication and media', () => {
+    const product = new Product('product-1', 'Product', 'Description', 'Category', 1234,
+      true, ['https://example.com/image.png'], 'Brand', 7, 'seller-1');
     const data = PrismaProductMapper.toPrisma(product);
+    expect(data.sellerId).toBe('seller-1');
     const restored = PrismaProductMapper.toDomain({
       id: product.id, name: product.name, description: product.description,
-      category: product.category, price: decimal(Number(data.price)),
+      category: product.category, price: Number(data.price),
       stockQuantity: product.stockQuantity, isPublished: product.isPublished,
       imageURLs: product.imageURLs, brand: product.brand,
+      sellerId: product.sellerId,
     });
     expect(restored).toEqual(product);
   });

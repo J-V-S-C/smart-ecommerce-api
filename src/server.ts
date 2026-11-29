@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { createApp } from '@/infra/composition/create-app';
-import { createPrismaClient } from '@/infra/prisma/prisma-client';
+import { createPrismaClient } from '@/infra/prisma/client';
 
 async function main(): Promise<void> {
   const port = process.env.PORT;

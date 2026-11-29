@@ -8,7 +8,7 @@ export class PrismaBuyerMapper {
       row.name,
       row.email,
       row.passwordHash,
-      row.balance.toNumber(),
+      row.balance,
     );
   }
 

@@ -1,6 +1,7 @@
 import { BuyerPresenter } from '@/infra/http/presenters/buyer.presenter';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { MAX_MONEY_CENTS } from '@/application/moneyMaxLimit';
 import type { BuyerService } from '@/application/services/buyer.service';
 
 const idSchema = z.object({ id: z.uuid() });
@@ -9,10 +10,11 @@ const createSchema = z.object({
   email: z.email(),
   password: z.string().min(8),
 });
-const updateSchema = z.object({
-  name: z.string().min(1).optional(),
-  balance: z.number().nonnegative().max(9_999_999_999.99).multipleOf(0.01).optional(),
-})
+const updateSchema = z
+  .object({
+    name: z.string().min(1).optional(),
+    balance: z.number().int().nonnegative().max(MAX_MONEY_CENTS).optional(),
+  })
   .refine(
     (value) => Object.keys(value).length > 0,
     'At least one field is required',
