@@ -1,10 +1,10 @@
 import 'dotenv/config';
-import { createApp } from './infra/composition/create-app';
-import { createPrismaClient } from './infra/db/prisma-client';
+import { createApp } from '@/infra/composition/create-app';
+import { createPrismaClient } from '@/infra/prisma/client';
 
 async function main(): Promise<void> {
+  const port = process.env.PORT;
   const prisma = createPrismaClient();
-  const port = Number(process.env.PORT ?? 3000);
 
   try {
     await prisma.$connect();
@@ -13,7 +13,9 @@ async function main(): Promise<void> {
     });
 
     const shutdown = () => {
-      server.close(() => { void prisma.$disconnect(); });
+      server.close(() => {
+        void prisma.$disconnect();
+      });
     };
     process.once('SIGINT', shutdown);
     process.once('SIGTERM', shutdown);

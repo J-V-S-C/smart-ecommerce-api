@@ -1,6 +1,7 @@
-import type { Order } from '../domain/order';
-import type { CrudRepository } from './crud.repository';
+import type { Order } from '@/application/domain/order';
 
-export type OrderChanges = Partial<Pick<Order, 'buyer_id' | 'product_id'>>;
-
-export interface OrderRepository extends CrudRepository<Order, OrderChanges> {}
+export interface OrderRepository {
+  create(order: Order): Promise<Order>;
+  findById(id: string): Promise<Order | null>;
+  findAll(): Promise<Order[]>;
+}

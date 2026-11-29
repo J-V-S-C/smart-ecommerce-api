@@ -9,48 +9,60 @@ datasource db {
 }
 
 model Product {
-  id          String     @id @db.Uuid
-  name        String
-  description String
-  category    String
-  price       Decimal    @db.Decimal(12, 2)
-  sellers     Seller[]   @relation("SellerProducts")
-  orders      Order[]
-  aiSellers   AISeller[]
+  id            String         @id @db.Uuid
+  name          String
+  description   String
+  category      String
+  price         Int
+  stockQuantity Int            @default(0)
+  isPublished   Boolean        @default(false)
+  imageURLs     String[]       @default([])
+  brand         String         @default("")
+  sellerId      String         @map("seller_id") @db.Uuid
+  seller        Seller         @relation(fields: [sellerId], references: [id])
+  orders        OrderProduct[]
+
+  @@index([sellerId])
 }
 
 model Seller {
-  id        String     @id @db.Uuid
-  name      String
-  products  Product[]  @relation("SellerProducts")
-  aiSellers AISeller[]
+  id           String    @id @db.Uuid
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  balance      Int       @default(0)
+  orders       Order[]
+  products     Product[]
 }
 
 model Buyer {
-  id      String   @id @db.Uuid
-  name    String
-  balance Decimal  @db.Decimal(12, 2)
-  orders  Order[]
+  id           String  @id @db.Uuid
+  name         String
+  email        String  @unique
+  passwordHash String  @map("password_hash")
+  balance      Int     @default(0)
+  orders       Order[]
 }
 
 model Order {
-  id        String  @id @db.Uuid
-  buyerId   String  @map("buyer_id") @db.Uuid
-  productId String  @map("product_id") @db.Uuid
-  buyer     Buyer   @relation(fields: [buyerId], references: [id], onDelete: Restrict)
-  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  id       String         @id @db.Uuid
+  buyerId  String         @map("buyer_id") @db.Uuid
+  sellerId String         @map("seller_id") @db.Uuid
+  buyer    Buyer          @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  seller   Seller         @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  products OrderProduct[]
 
   @@index([buyerId])
-  @@index([productId])
+  @@index([sellerId])
 }
 
-model AISeller {
-  id        String  @id @db.Uuid
-  sellerId  String  @map("seller_id") @db.Uuid
+model OrderProduct {
+  orderId   String  @map("order_id") @db.Uuid
+  position  Int
   productId String  @map("product_id") @db.Uuid
-  seller    Seller  @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
 
-  @@index([sellerId])
+  @@id([orderId, position])
   @@index([productId])
 }

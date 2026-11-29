@@ -1,32 +1,24 @@
-import type { ProductRepository } from '../repositories/product.repository';
+import type { ProductRepository } from '@/application/repositories/product.repository';
 import { GoogleGenAI } from '@google/genai';
+import { z } from 'zod';
+import type { Product } from '@/application/domain/product';
 
 interface AIInput {
   input: string;
 }
 
-interface AIResponse {}
+const searchArguments = z.object({
+  name: z.string().optional(),
+  category: z.string().optional(),
+  sortBy: z.enum(['name', 'price']).optional(),
+  sortOrder: z.enum(['asc', 'desc']).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
 
 export class AIService {
   constructor(private productRepository: ProductRepository) {}
 
-  /* async defineRepositoryToCall({ input }: AIInput): Promise<string> {
-    const ai = new GoogleGenAI({});
-    const extraContext =
-      'Your job is to understand what the user wants, and return the name of the product that the user is asking for';
-
-    const interaction = await ai.interactions.create({
-      model: 'gemini-3.5-flash-lite',
-      input,
-    });
-    if (!interaction.output_text) {
-      throw new Error('AI response is empty');
-    }
-
-    return interaction.output_text;
-  }*/
-
-  async callAI({ input }: AIInput): Promise<string> {
+  async callAI({ input }: AIInput): Promise<Product[]> {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       throw new Error('GEMINI_API_KEY is not configured');
@@ -34,51 +26,63 @@ export class AIService {
 
     const ai = new GoogleGenAI({ apiKey });
 
-    const getProductsFunction = {
-      type: 'function',
-      name: 'searchProducts',
-      description: 'Search a product specified by user at a specific category.',
-      parameters: {
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          category: { type: 'string' },
-        },
-      },
-    } as const;
-
-    const getProductsInteraction = await ai.interactions.create({
-      model: 'gemini-3.5-flash-lite',
-      input,
-      tools: [getProductsFunction],
-    });
-
-    const products = async () => {
-      for (const step of getProductsInteraction.steps) {
-        if (step.type === 'function_call') {
-          console.log(`Function to call: ${step.name}`);
-          console.log(JSON.stringify(step.arguments));
-          const products = await this.productRepository.searchProducts(
-            step.arguments.name,
-            step.arguments.category,
-          );
-          console.log('res: ', products);
-          return products;
-        }
-      }
-    };
-
-    const resProductsInteraction = await ai.interactions.create({
-      previous_interaction_id: getProductsInteraction.id,
+    const interaction = await ai.interactions.create({
       model: 'gemini-3.5-flash-lite',
       input:
-        'List the products to the user and compares them: ' +
-        JSON.stringify(await products()),
+        `Extract a product catalog search from this request: ${input}, you must identify and suggest the product name, the exact name of the product may not be always in the user's input, you must identify it, and search for a probable probable correct querie that would find that product's name or category, in the ecommerce context. Use searchProducts. ` +
+        'Use only product words for name, and a category only when the user specifies one. ' +
+        'Put ordering requests in sortBy and sortOrder (cheapest = price ascending, most expensive = price descending). ' +
+        'Set limit only when the user explicitly asks for a number of results or a single result.',
+      tools: [
+        {
+          type: 'function',
+          name: 'searchProducts',
+          description:
+            'Search the catalog and return every matching product unless a result limit is requested.',
+          parameters: {
+            type: 'object',
+            properties: {
+              name: {
+                type: 'string',
+                description:
+                  'Product name or key product terms only; omit descriptive words such as cheap.',
+              },
+              category: {
+                type: 'string',
+                description:
+                  'Catalog category, only when explicitly requested.',
+              },
+              sortBy: {
+                type: 'string',
+                enum: ['name', 'price'],
+                description: 'Field to sort by; defaults to name.',
+              },
+              sortOrder: {
+                type: 'string',
+                enum: ['asc', 'desc'],
+                description: 'Ascending or descending; defaults to ascending.',
+              },
+              limit: {
+                type: 'integer',
+                minimum: 1,
+                maximum: 100,
+                description: 'Maximum results, only when explicitly requested.',
+              },
+            },
+          },
+        },
+      ],
     });
-    if (!resProductsInteraction.output_text) {
-      throw new Error("AI didn't answer products!");
-    }
+    const call = interaction.steps.find(
+      (step) => step.type === 'function_call' && step.name === 'searchProducts',
+    );
+    if (!call || call.type !== 'function_call')
+      throw new Error('AI did not request a product search');
 
-    return resProductsInteraction.output_text;
+    const query = searchArguments.parse(call.arguments);
+    const products = await this.productRepository.searchProducts(query);
+
+    if (products.length === 0) return [];
+    return products;
   }
 }
