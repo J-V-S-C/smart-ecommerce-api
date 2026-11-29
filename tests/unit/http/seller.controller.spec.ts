@@ -60,9 +60,13 @@ describe('SellerController', () => {
       product_ids: [],
     });
 
+    const missingCurrentPassword = response();
+    await controller.updateSeller(request({ password: 'replacement-password' }, id), missingCurrentPassword.res);
+    expect(missingCurrentPassword.result.statusCode).toBe(400);
+
     const updated = response();
     await controller.updateSeller(
-      request({ password: 'replacement-password' }, id),
+      request({ password: 'replacement-password', oldPassword: 'test-password' }, id),
       updated.res,
     );
     expect(updated.result.body).toEqual(found.result.body);

@@ -2,7 +2,7 @@
 
 - [x] Add the `Product.price` getter and pass `product.price` to `Buyer.decreaseBalance`.
 - [x] Align product PATCH with domain methods and immutable `sellerId`.
-- [ ] Adapt the in-memory repositories to the current domain when rewriting tests.
+- [x] Adapt the in-memory repositories to the current domain when rewriting tests.
 - [x] Fix seller product associations for the required one-to-many relation; prevent orphaning products or taking another seller's products.
 - [ ] Parse and validate `PORT` as a number from 1 to 65535; restore the missing port-config module.
 - [ ] Rewrite unit tests for the current domain, transaction dependency, mappers and controllers.

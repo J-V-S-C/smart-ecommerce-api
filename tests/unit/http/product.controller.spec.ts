@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Request, Response } from 'express';
 import { InMemoryProductRepository } from '@/application/repositories/in-memory/in-memory.product.repository';
+import { Seller } from '@/application/domain/seller';
+import { InMemorySellerRepository } from '@/application/repositories/in-memory/in-memory.seller.repository';
 import { ProductService } from '@/application/services/product.service';
 import { ProductController } from '@/infra/http/controllers/product.controller';
 
@@ -37,9 +39,11 @@ const input = {
 
 describe('ProductController stock quantity', () => {
   let controller: ProductController;
-  beforeEach(() => {
+  beforeEach(async () => {
+    const sellers = new InMemorySellerRepository();
+    await sellers.create(Seller.restore(input.sellerId, 'Store', 'store@example.com', 'test-hash', 0, []));
     controller = new ProductController(
-      new ProductService(new InMemoryProductRepository()),
+      new ProductService(new InMemoryProductRepository(), sellers),
     );
   });
 
@@ -63,13 +67,13 @@ describe('ProductController stock quantity', () => {
     const replacement = 'a1b2c3d4-4444-4444-8444-444444444444';
     const reassigned = response();
     await controller.updateProduct(request({ sellerId: replacement }, id), reassigned.res);
-    expect(reassigned.result.body).toMatchObject({ sellerId: replacement });
+    expect(reassigned.result.statusCode).toBe(400);
     const cleared = response();
     await controller.updateProduct(request({ sellerId: null }, id), cleared.res);
     expect(cleared.result.statusCode).toBe(400);
     const preserved = response();
     await controller.getProductById(request({}, id), preserved.res);
-    expect(preserved.result.body).toMatchObject({ sellerId: replacement });
+    expect(preserved.result.body).toMatchObject({ sellerId });
   });
 
   it('rejects creation without sellerId', async () => {

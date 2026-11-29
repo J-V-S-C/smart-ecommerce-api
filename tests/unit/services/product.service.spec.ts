@@ -1,14 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { NotFoundError, ValidationError } from '@/application/errors/error';
 import { InMemoryProductRepository } from '@/application/repositories/in-memory/in-memory.product.repository';
+import { MAX_MONEY_CENTS } from '@/application/moneyMaxLimit';
+import { Seller } from '@/application/domain/seller';
+import { InMemorySellerRepository } from '@/application/repositories/in-memory/in-memory.seller.repository';
 import { ProductService } from '@/application/services/product.service';
 
 describe('ProductService', () => {
   let repository: InMemoryProductRepository;
   let service: ProductService;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     repository = new InMemoryProductRepository();
-    service = new ProductService(repository);
+    const sellers = new InMemorySellerRepository();
+    await sellers.create(Seller.restore('seller-1', 'Store', 'store@example.com', 'test-hash', 0, []));
+    service = new ProductService(repository, sellers);
   });
 
   it('creates and persists a product', async () => {
@@ -79,7 +85,7 @@ describe('ProductService', () => {
       .resolves.toMatchObject([{ name: 'Mouse B' }, { name: 'Mouse C' }]);
   });
 
-  it('updates an existing product and returns null for an unknown id', async () => {
+  it('updates an existing product and rejects an unknown id', async () => {
     const id = await service.createProduct({ sellerId: 'seller-1', name: 'Monitor', description: 'Full HD', category: 'displays', price: 900 });
 
     await expect(service.updateProduct(id, { description: '4K', price: 1500 })).resolves.toMatchObject({
@@ -88,7 +94,47 @@ describe('ProductService', () => {
       description: '4K',
       price: 1500,
     });
-    await expect(service.updateProduct('unknown', { price: 1 })).resolves.toBeNull();
+    await expect(service.updateProduct('unknown', { price: 1 })).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('accepts the maximum price in cents and rejects fractional or overflowing updates', async () => {
+    const id = await service.createProduct({ sellerId: 'seller-1', name: 'Monitor', description: '', category: 'displays', price: MAX_MONEY_CENTS });
+    for (const price of [1.5, MAX_MONEY_CENTS + 1]) {
+      await expect(service.updateProduct(id, { price })).rejects.toBeInstanceOf(ValidationError);
+    }
+    await expect(service.findProductById(id)).resolves.toMatchObject({ price: MAX_MONEY_CENTS });
+  });
+
+  it('rejects creation for a missing seller without persisting a product', async () => {
+    await expect(service.createProduct({ sellerId: 'missing', name: 'Monitor', description: '', category: 'displays', price: 900 }))
+      .rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.listProducts()).resolves.toEqual([]);
+  });
+
+  it.each([{ category: '   ' }, { price: 0 }, { stockQuantity: 1.5 }])(
+    'rejects invalid product creation without storing a product (%j)',
+    async (changes) => {
+      await expect(service.createProduct({
+        sellerId: 'seller-1', name: 'Monitor', description: '', category: 'displays', price: 900, ...changes,
+      })).rejects.toBeInstanceOf(ValidationError);
+      await expect(service.listProducts()).resolves.toEqual([]);
+    },
+  );
+
+  it('rejects a mixed valid and invalid patch without saving either field', async () => {
+    const id = await service.createProduct({ sellerId: 'seller-1', name: 'Monitor', description: '', category: 'displays', price: 900, stockQuantity: 2 });
+    await expect(service.updateProduct(id, { name: ' New name ', stockQuantity: -1 }))
+      .rejects.toBeInstanceOf(ValidationError);
+    await expect(service.findProductById(id)).resolves.toMatchObject({ name: 'Monitor', stockQuantity: 2 });
+  });
+
+  it('clears text, images, and stock while preserving omitted fields', async () => {
+    const id = await service.createProduct({ sellerId: 'seller-1', name: 'Monitor', description: 'Full HD', category: 'displays', price: 900, stockQuantity: 2, imageURLs: ['https://example.com/monitor.jpg'] });
+    await service.publishProduct(id);
+    const changes = { description: '', imageURLs: [], stockQuantity: 0, isPublished: false, sellerId: 'another-seller' };
+    await expect(service.updateProduct(id, changes)).resolves.toMatchObject({
+      description: '', imageURLs: [], stockQuantity: 0, isPublished: false, price: 900, sellerId: 'seller-1',
+    });
   });
 
   it('deletes an existing product and returns false for an unknown id', async () => {
@@ -109,7 +155,7 @@ describe('ProductService', () => {
     await service.unpublishProduct(id);
     await expect(service.searchProducts({})).resolves.toEqual([]);
     await expect(service.listProducts()).resolves.toMatchObject([{ id }]);
-    await expect(service.publishProduct('unknown')).resolves.toBeNull();
-    await expect(service.unpublishProduct('unknown')).resolves.toBeNull();
+    await expect(service.publishProduct('unknown')).rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.unpublishProduct('unknown')).rejects.toBeInstanceOf(NotFoundError);
   });
 });

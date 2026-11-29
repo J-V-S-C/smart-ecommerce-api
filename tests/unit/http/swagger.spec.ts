@@ -41,7 +41,14 @@ describe('Swagger', () => {
     const buyerCreate = vi.fn(async ({ data }) => ({ ...data, balance: data.balance }));
     const sellerCreate = vi.fn(async ({ data }) => ({ ...data, balance: data.balance, products: [] }));
     const orderCreate = vi.fn(async ({ data }) => ({ ...data, products: data.products.create }));
-    const base = await start({ product: { create: productCreate }, buyer: { create: buyerCreate }, seller: { create: sellerCreate }, order: { create: orderCreate } });
+    const product = { create: productCreate, findUnique: vi.fn(), update: vi.fn() };
+    const buyer = { create: buyerCreate, findUnique: vi.fn(), update: vi.fn() };
+    const seller = { create: sellerCreate, findUnique: vi.fn(), update: vi.fn() };
+    const tables = { product, buyer, seller, order: { create: orderCreate } };
+    const base = await start({
+      ...tables,
+      $transaction: (operation: (tx: typeof tables) => Promise<void>) => operation(tables),
+    });
     const document = await (await fetch(`${base}/openapi.json`)).json() as {
       paths: Record<string, { post: { requestBody: { content: { 'application/json': { example: object } } } } }>;
     };
@@ -54,18 +61,33 @@ describe('Swagger', () => {
       return id;
     };
     const sellerId = await create('/sellers');
+    const sellerRow = await sellerCreate.mock.results[0].value;
+    seller.findUnique.mockResolvedValue(sellerRow);
     const productId = await create('/products', { sellerId });
     expect(productCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ stockQuantity: 10 }) });
     const buyerId = await create('/buyers');
+    // Model the state after publishing the product and funding the account.
+    const productRow = { ...await productCreate.mock.results[0].value, isPublished: true };
+    const buyerRow = { ...await buyerCreate.mock.results[0].value, balance: productRow.price };
+    product.findUnique.mockResolvedValue(productRow);
+    buyer.findUnique.mockResolvedValue(buyerRow);
+    product.update.mockResolvedValue({ ...productRow, stockQuantity: 9 });
+    buyer.update.mockResolvedValue({ ...buyerRow, balance: 0 });
+    seller.update.mockResolvedValue({ ...sellerRow, balance: productRow.price });
     await create('/orders', { product_ids: [productId], buyer_id: buyerId, seller_id: sellerId });
     expect(orderCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ buyerId, sellerId, products: { create: [{ productId, position: 0 }] } }), include: expect.any(Object) });
     expect(sellerCreate.mock.calls[0][0].data.passwordHash).toContain('$argon2id$');
   });
 
   it('routes publication actions to the existing controller', async () => {
-    const update = vi.fn(async ({ where }) => ({ id: where.id, name: 'Notebook Aurora 14', description: '', category: 'Notebooks', price: 349990, isPublished: true, imageURLs: [], brand: '', stockQuantity: 10 }));
-    const base = await start({ product: { update } });
     const id = 'a1b2c3d4-1111-4111-8111-111111111111';
+    const row = {
+      id, name: 'Notebook Aurora 14', description: '', category: 'Notebooks',
+      price: 349990, isPublished: false, imageURLs: [], brand: '', stockQuantity: 10,
+      sellerId: 'a1b2c3d4-3333-4333-8333-333333333333',
+    };
+    const update = vi.fn(async ({ data }) => ({ ...row, ...data }));
+    const base = await start({ product: { update, findUnique: vi.fn().mockResolvedValue(row) } });
     for (const [action, isPublished] of [['publish', true], ['unpublish', false]] as const) {
       const response = await fetch(`${base}/products/${id}/${action}`, { method: 'PATCH' });
       expect(response.status).toBe(200);

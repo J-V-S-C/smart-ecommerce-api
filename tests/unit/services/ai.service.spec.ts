@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 import { Product } from '@/application/domain/product';
 import { InMemoryProductRepository } from '@/application/repositories/in-memory/in-memory.product.repository';
 import { AIService } from '@/application/services/ai.service';
@@ -20,10 +21,14 @@ describe('AIService', () => {
   let service: AIService;
 
   beforeEach(() => {
-    process.env.GEMINI_API_KEY = 'test-key';
+    vi.stubEnv('GEMINI_API_KEY', 'test-key');
     repository = new InMemoryProductRepository();
     service = new AIService(repository);
     createMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('returns every matching product in the requested price order', async () => {
@@ -74,5 +79,31 @@ describe('AIService', () => {
     await expect(service.callAI({ input: 'Mostre o mouse mais caro' })).resolves.toEqual([
       expect.objectContaining({ id: '2', name: 'Mouse B', price: 30 }),
     ]);
+  });
+
+  it('fails before calling the provider when its key is missing', async () => {
+    vi.stubEnv('GEMINI_API_KEY', undefined);
+    await expect(service.callAI({ input: 'Find a mouse' })).rejects.toThrow('GEMINI_API_KEY is not configured');
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a model response that does not call the search tool', async () => {
+    createMock.mockResolvedValueOnce({ steps: [] });
+    await expect(service.callAI({ input: 'Find a mouse' })).rejects.toThrow('AI did not request a product search');
+  });
+
+  it('rejects invalid search arguments before querying the catalog', async () => {
+    const search = vi.spyOn(repository, 'searchProducts');
+    createMock.mockResolvedValueOnce({
+      steps: [{ type: 'function_call', name: 'searchProducts', arguments: { limit: 101 } }],
+    });
+    await expect(service.callAI({ input: 'Find a mouse' })).rejects.toBeInstanceOf(ZodError);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('propagates provider failures', async () => {
+    const error = new Error('Provider unavailable');
+    createMock.mockRejectedValueOnce(error);
+    await expect(service.callAI({ input: 'Find a mouse' })).rejects.toBe(error);
   });
 });
