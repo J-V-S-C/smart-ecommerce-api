@@ -21,7 +21,9 @@ const getProductByIdSchema = z.object({
 });
 
 const updateProductSchema = createProductSchema
+  .omit({ sellerId: true })
   .partial()
+  .strict()
   .refine(
     (value) => Object.keys(value).length > 0,
     'At least one field is required',
@@ -93,9 +95,7 @@ export class ProductController {
       params.data.id,
       body.data,
     );
-    return product
-      ? res.status(200).json(ProductPresenter.toHTTP(product))
-      : res.sendStatus(404);
+    return res.status(200).json(ProductPresenter.toHTTP(product));
   }
 
   async publishProduct(req: Request, res: Response): Promise<Response> {
@@ -104,9 +104,7 @@ export class ProductController {
       return res.status(400).json({ errors: params.error.issues });
 
     const product = await this.productService.publishProduct(params.data.id);
-    return product
-      ? res.status(200).json(ProductPresenter.toHTTP(product))
-      : res.sendStatus(404);
+    return res.status(200).json(ProductPresenter.toHTTP(product));
   }
 
   async unpublishProduct(req: Request, res: Response): Promise<Response> {
@@ -115,9 +113,7 @@ export class ProductController {
       return res.status(400).json({ errors: params.error.issues });
 
     const product = await this.productService.unpublishProduct(params.data.id);
-    return product
-      ? res.status(200).json(ProductPresenter.toHTTP(product))
-      : res.sendStatus(404);
+    return res.status(200).json(ProductPresenter.toHTTP(product));
   }
 
   async deleteProduct(req: Request, res: Response): Promise<Response> {

@@ -26,7 +26,6 @@ const sellerInput = {
   name: 'Loja Aurora',
   email: 'loja@example.com',
   password: 'senha-ficticia-123',
-  product_ids: [],
 };
 const orderInput = {
   buyer_id: ids.buyer,
@@ -71,6 +70,8 @@ const buyerProperties = {
   email: { type: 'string', format: 'email' },
   password: { type: 'string', minLength: 8, writeOnly: true },
 };
+const buyerUpdateProperties = { name: buyerProperties.name, email: buyerProperties.email };
+const { sellerId: _sellerIdProperty, ...productUpdateProperties } = productProperties;
 const buyerResponseProperties = {
   name: buyerProperties.name,
   balance: { ...money, minimum: 0 },
@@ -83,7 +84,7 @@ const sellerProperties = {
     type: 'array',
     items: uuid,
     default: [],
-    description: 'IDs de produtos existentes. Pode ficar vazio na criação.',
+    description: 'IDs dos produtos pertencentes ao vendedor; somente leitura.',
   },
 };
 const orderProperties = {
@@ -201,7 +202,7 @@ function crud(
             patch: {
               tags: [tag],
               summary: `Atualizar ${name}`,
-              description: 'Envie pelo menos um dos campos aceitos na criação.',
+              description: 'Envie pelo menos um dos campos editáveis deste recurso.',
               requestBody: body(`${name}Update`, update),
               responses: {
                 200: record,
@@ -278,7 +279,7 @@ export const openApiDocument = {
       ids.buyer,
       buyerInput,
       { id: ids.buyer, name: buyerInput.name, balance: 0 },
-      { balance: 6000 },
+      { name: 'Marina Silva Atualizada' },
     ),
     ...crud(
       '/sellers',
@@ -478,8 +479,9 @@ export const openApiDocument = {
       ),
       BuyerUpdate: {
         type: 'object',
-        properties: buyerResponseProperties,
+        properties: buyerUpdateProperties,
         minProperties: 1,
+        additionalProperties: false,
       },
       ...schemas(
         'Seller',
@@ -492,6 +494,23 @@ export const openApiDocument = {
           product_ids: sellerProperties.product_ids,
         },
       ),
+      ProductUpdate: {
+        type: 'object', properties: productUpdateProperties,
+        minProperties: 1, additionalProperties: false,
+      },
+      SellerInput: {
+        type: 'object', required: ['name', 'email', 'password'], example: sellerInput,
+        properties: { name: sellerProperties.name, email: sellerProperties.email, password: sellerProperties.password },
+        additionalProperties: false,
+      },
+      SellerUpdate: {
+        type: 'object', minProperties: 1, additionalProperties: false,
+        properties: {
+          name: sellerProperties.name, email: sellerProperties.email,
+          password: sellerProperties.password,
+          oldPassword: { type: 'string', minLength: 1, writeOnly: true, description: 'Obrigatória ao informar password; deve corresponder à senha atual.' },
+        },
+      },
       ...schemas(
         'Order',
         orderProperties,

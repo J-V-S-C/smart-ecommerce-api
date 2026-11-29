@@ -1,10 +1,7 @@
 import { Order } from '@/application/domain/order';
-import { NotFoundError, ValidationError } from '@/application/errors/error';
-import type { BuyerRepository } from '@/application/repositories/buyer.repository';
+import { NotFoundError } from '@/application/errors/error';
 import type { OrderRepository } from '@/application/repositories/order.repository';
-import type { ProductRepository } from '@/application/repositories/product.repository';
-import type { SellerRepository } from '@/application/repositories/seller.repository';
-import type { IPurchaseTransaction } from '../ITransactions';
+import type { IPurchaseTransaction } from '@/application/ITransactions';
 
 export interface CreateOrderInput {
   buyer_id: string;
@@ -35,7 +32,7 @@ export class OrderService {
         throw new NotFoundError();
       }
 
-      for (const product_id of [...product_ids].sort()) {
+      for (const product_id of [...order.product_ids].sort()) {
         // assim n modifica o original no sort, apenas na hora de realizar o for
         const product =
           await repositories.productRepository.findById(product_id);

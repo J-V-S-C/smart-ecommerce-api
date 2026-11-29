@@ -1,7 +1,6 @@
 import { BuyerPresenter } from '@/infra/http/presenters/buyer.presenter';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { MAX_MONEY_CENTS } from '@/application/moneyMaxLimit';
 import type { BuyerService } from '@/application/services/buyer.service';
 
 const idSchema = z.object({ id: z.uuid() });
@@ -13,8 +12,9 @@ const createSchema = z.object({
 const updateSchema = z
   .object({
     name: z.string().min(1).optional(),
-    balance: z.number().int().nonnegative().max(MAX_MONEY_CENTS).optional(),
+    email: z.email().optional(),
   })
+  .strict()
   .refine(
     (value) => Object.keys(value).length > 0,
     'At least one field is required',
@@ -58,9 +58,7 @@ export class BuyerController {
       params.data.id,
       body.data,
     );
-    return buyer
-      ? res.status(200).json(BuyerPresenter.toHTTP(buyer))
-      : res.sendStatus(404);
+    return res.status(200).json(BuyerPresenter.toHTTP(buyer));
   }
 
   async deleteBuyer(req: Request, res: Response): Promise<Response> {

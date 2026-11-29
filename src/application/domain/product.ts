@@ -99,6 +99,24 @@ export class Product {
     this._isPublished = false;
   }
 
+  static restore(
+    id: string,
+    name: string,
+    description: string,
+    category: string,
+    price: number,
+    isPublished: boolean,
+    imageURLs: readonly string[],
+    brand: string,
+    stockQuantity: number,
+    sellerId: string,
+  ): Product {
+    return new Product(
+      id, name, description, category, price, isPublished,
+      imageURLs, brand, stockQuantity, sellerId,
+    );
+  }
+
   static create({
     name,
     description,

@@ -1,21 +1,25 @@
-import { hashPassword } from '@/application/domain/auth';
 import { Seller } from '@/application/domain/seller';
+import { NotFoundError } from '@/application/errors/error';
+import { buildUpdate } from '@/application/helpers/buildUpdate';
 import type { SellerChanges, SellerRepository } from '@/application/repositories/seller.repository';
 
 export interface CreateSellerInput {
   name: string;
   email: string;
   password: string;
-  productIds: string[];
 }
 
-export type UpdateSellerInput = Partial<CreateSellerInput>;
+type SellerProfileFields = Partial<Pick<CreateSellerInput, 'name' | 'email'>>;
+
+export type UpdateSellerInput = SellerProfileFields & Partial<Pick<CreateSellerInput, 'password'>> & {
+  oldPassword?: string;
+};
 
 export class SellerService {
   constructor(private sellerRepository: SellerRepository) {}
 
-  async createSeller({ name, email, password, productIds }: CreateSellerInput): Promise<string> {
-    const seller = await Seller.create(name, email, password, productIds);
+  async createSeller({ name, email, password }: CreateSellerInput): Promise<string> {
+    const seller = await Seller.create(name, email, password, []);
     await this.sellerRepository.create(seller);
     return seller.id;
   }
@@ -28,14 +32,41 @@ export class SellerService {
     return this.sellerRepository.findAll();
   }
 
-  async updateSeller(id: string, changes: UpdateSellerInput): Promise<Seller | null> {
-    const updates: SellerChanges = {
-      ...(changes.name !== undefined && { name: changes.name }),
-      ...(changes.email !== undefined && { email: changes.email.trim().toLowerCase() }),
-      ...(changes.productIds !== undefined && { productIds: changes.productIds }),
-      ...(changes.password !== undefined && { passwordHash: await hashPassword(changes.password) }),
-    };
-    return this.sellerRepository.update(id, updates);
+  async updateSeller(id: string, input: UpdateSellerInput): Promise<Seller> {
+    const sellerToUpdate = await this.sellerRepository.findById(id);
+    if (!sellerToUpdate) throw new NotFoundError('Seller was not found.');
+
+    const seller = Seller.restore(
+      sellerToUpdate.id,
+      sellerToUpdate.name,
+      sellerToUpdate.email,
+      sellerToUpdate.passwordHash,
+      sellerToUpdate.balance,
+      sellerToUpdate.productIds,
+    );
+    const profileUpdate = buildUpdate<Required<SellerProfileFields>>(input, {
+      name: (name) => {
+        seller.rename(name);
+        return seller.name;
+      },
+      email: (email) => {
+        seller.changeEmail(email);
+        return seller.email;
+      },
+    });
+
+    let passwordUpdate: Pick<SellerChanges, 'passwordHash'> = {};
+    if (input.password !== undefined) {
+      await seller.changePassword(input.oldPassword ?? '', input.password);
+      passwordUpdate = { passwordHash: seller.passwordHash };
+    }
+
+    const updatedSeller = await this.sellerRepository.update(id, {
+      ...profileUpdate,
+      ...passwordUpdate,
+    });
+    if (!updatedSeller) throw new NotFoundError('Seller was not found.');
+    return updatedSeller;
   }
 
   deleteSeller(id: string): Promise<boolean> {

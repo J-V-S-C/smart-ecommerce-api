@@ -1,11 +1,15 @@
 import { Buyer } from '@/application/domain/buyer';
-import type { BuyerChanges, BuyerRepository } from '@/application/repositories/buyer.repository';
+import { NotFoundError } from '@/application/errors/error';
+import { buildUpdate } from '@/application/helpers/buildUpdate';
+import type { BuyerRepository } from '@/application/repositories/buyer.repository';
 
 export interface CreateBuyerInput {
   name: string;
   email: string;
   password: string;
 }
+
+export type UpdateBuyerInput = Partial<Pick<CreateBuyerInput, 'name' | 'email'>>;
 
 export class BuyerService {
   constructor(private buyerRepository: BuyerRepository) {}
@@ -24,8 +28,31 @@ export class BuyerService {
     return this.buyerRepository.findAll();
   }
 
-  updateBuyer(id: string, changes: BuyerChanges): Promise<Buyer | null> {
-    return this.buyerRepository.update(id, changes);
+  async updateBuyer(id: string, input: UpdateBuyerInput): Promise<Buyer> {
+    const buyerToUpdate = await this.buyerRepository.findById(id);
+    if (!buyerToUpdate) throw new NotFoundError('Buyer was not found.');
+
+    const buyer = Buyer.restore(
+      buyerToUpdate.id,
+      buyerToUpdate.name,
+      buyerToUpdate.email,
+      buyerToUpdate.passwordHash,
+      buyerToUpdate.balance,
+    );
+    const updateInput = buildUpdate<Required<UpdateBuyerInput>>(input, {
+      name: (name) => {
+        buyer.rename(name);
+        return buyer.name;
+      },
+      email: (email) => {
+        buyer.changeEmail(email);
+        return buyer.email;
+      },
+    });
+
+    const updatedBuyer = await this.buyerRepository.update(id, updateInput);
+    if (!updatedBuyer) throw new NotFoundError('Buyer was not found.');
+    return updatedBuyer;
   }
 
   deleteBuyer(id: string): Promise<boolean> {

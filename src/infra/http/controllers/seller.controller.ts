@@ -8,18 +8,22 @@ const createSchema = z.object({
   name: z.string().min(1),
   email: z.email(),
   password: z.string().min(8),
-  product_ids: z.array(z.uuid()).default([]),
-});
+}).strict();
 const updateSchema = z
   .object({
     name: z.string().min(1).optional(),
     email: z.email().optional(),
     password: z.string().min(8).optional(),
-    product_ids: z.array(z.uuid()).optional(),
+    oldPassword: z.string().min(1).optional(),
   })
+  .strict()
   .refine(
-    (value) => Object.keys(value).length > 0,
+    (value) => value.name !== undefined || value.email !== undefined || value.password !== undefined,
     'At least one field is required',
+  )
+  .refine(
+    (value) => value.password === undefined || value.oldPassword !== undefined,
+    { message: 'Current password is required to change the password.', path: ['oldPassword'] },
   );
 
 export class SellerController {
@@ -33,7 +37,6 @@ export class SellerController {
       name: body.data.name,
       email: body.data.email,
       password: body.data.password,
-      productIds: body.data.product_ids,
     });
     return res.status(201).json({ id });
   }
@@ -67,11 +70,9 @@ export class SellerController {
       name: body.data.name,
       email: body.data.email,
       password: body.data.password,
-      productIds: body.data.product_ids,
+      oldPassword: body.data.oldPassword,
     });
-    return seller
-      ? res.status(200).json(SellerPresenter.toHTTP(seller))
-      : res.sendStatus(404);
+    return res.status(200).json(SellerPresenter.toHTTP(seller));
   }
 
   async deleteSeller(req: Request, res: Response): Promise<Response> {

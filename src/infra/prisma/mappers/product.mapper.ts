@@ -3,7 +3,7 @@ import type { Prisma, Product as PrismaProduct } from '@/generated/prisma/client
 
 export class PrismaProductMapper {
   static toDomain(row: PrismaProduct): Product {
-    return new Product(row.id, row.name, row.description, row.category,
+    return Product.restore(row.id, row.name, row.description, row.category,
       row.price, row.isPublished, row.imageURLs, row.brand, row.stockQuantity, row.sellerId);
   }
 

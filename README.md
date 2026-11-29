@@ -47,12 +47,11 @@ A especificação OpenAPI está em `/openapi.json`; interface e assets são serv
 pelo backend, sem CDN.
 
 Os exemplos são fictícios, válidos para os controllers e não populam o banco.
-Crie primeiro um produto, um comprador e um vendedor, copie os IDs retornados e use esses IDs
-nos pedidos e nas associações de produtos a vendedores. Vendedores podem ser
-criados com `product_ids: []`. A busca `/ai` requer `GEMINI_API_KEY` válida.
+Crie primeiro um vendedor e um comprador, depois o produto com o `sellerId` retornado.
+Use esses IDs nos pedidos. Vendedores são criados sem produtos; `product_ids` não é aceito no cadastro. Produtos de outro vendedor não podem ser reassociados. A busca `/ai` requer `GEMINI_API_KEY` válida.
 
 `sellerId` é um UUID obrigatório na criação de produtos e nas respostas.
-No `PATCH`, pode ser omitido para preservar o vendedor atual, mas não aceita `null`.
+O `sellerId` é imutável e não é aceito no `PATCH`.
 Crie o vendedor antes do produto. O schema exige uma referência a um vendedor existente.
 A migração `20261128130000_product_seller_id` adiciona a coluna e
 `20261128140000_require_product_seller` a torna obrigatória, com índice e chave
@@ -88,9 +87,9 @@ ausentes retornam `404`. Conflitos de referências no banco atualmente retornam 
 
 | Recurso  | Caminho       | Campos de criação                                  |
 | -------- | ------------- | -------------------------------------------------- |
-| Product  | `/products`   | `name`, `description`, `category`, `price`         |
+| Product  | `/products`   | `name`, `description`, `category`, `price`, `sellerId`         |
 | Buyer    | `/buyers`     | `name`, `email`, `password`                                  |
-| Seller   | `/sellers`    | `name`, `email`, `password`, `product_ids` (opcional) |
+| Seller   | `/sellers`    | `name`, `email`, `password` |
 | Order    | `/orders`     | `buyer_id`, `seller_id`, `product_ids`                           |
 
 Pedidos recebem e retornam `buyer_id`, `seller_id` e `product_ids` (array não vazio de UUIDs).
@@ -102,9 +101,12 @@ produto em `SellerProducts` ou `AISeller`. Se faltar vendedor ou houver ambiguid
 a migração é interrompida sem alterar dados: resolva as associações legadas antes de
 reaplicar. Aplique a migração antes de iniciar esta versão.
 
-`PATCH` aceita um subconjunto não vazio dos campos de criação para produtos e vendedores.
+`PATCH` aceita um subconjunto não vazio dos campos editáveis.
+Produtos não aceitam alteração de `sellerId`; vendedores não aceitam `product_ids`.
+Para alterar a senha do vendedor, envie `password` e `oldPassword`; a senha atual é
+verificada pelo domínio antes de persistir qualquer campo da atualização.
 Para compradores, o `POST` exige `name`, `email` e `password`; o `PATCH` aceita
-apenas `name` e `balance`. As respostas de compradores preservam `id`, `name` e `balance`,
+apenas `name` e `email`. O saldo não pode ser alterado pelo cadastro. As respostas de compradores preservam `id`, `name` e `balance`,
 sem retornar credenciais. Para `Seller`,
 `email` deve ser válido e único, e `password` deve ter pelo menos 8 caracteres.
 A senha é armazenada com Argon2id; respostas de `GET`, `PATCH` e listagem nunca
@@ -113,8 +115,8 @@ Compradores e vendedores novos começam com saldo zero; o domínio restaura
 os saldos persistidos sem criar novas credenciais. O preço e
 o saldo são centavos inteiros, armazenados como `Int`: `1000` representa 10,00.
 O preço deve ser positivo e o saldo não negativo; o limite de ambos é 2147483647
-centavos (limite do INTEGER do PostgreSQL). `Seller`
-associa produtos existentes; `Order` e `AISeller` referenciam registros
+centavos (limite do INTEGER do PostgreSQL). Produtos são associados ao vendedor
+somente na criação pelo `sellerId`; `Order` e `AISeller` referenciam registros
 existentes. Produtos, compradores e vendedores usados em pedidos, ou vendedores e produtos
 usados em `AISeller`, não podem ser excluídos até que as referências sejam
 removidas.

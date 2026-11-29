@@ -32,7 +32,7 @@ export function createRouter(prisma: PrismaClient): Router {
   router.use(
     '/products',
     createProductRouter(
-      new ProductController(new ProductService(productRepository)),
+      new ProductController(new ProductService(productRepository, sellerRepository)),
     ),
   );
   router.use(
