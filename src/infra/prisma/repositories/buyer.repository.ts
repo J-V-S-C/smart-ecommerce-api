@@ -1,11 +1,8 @@
-import { PrismaBuyerMapper } from '@/infra/prisma/mappers/buyer.mapper';
-import { isMissingRecord } from '@/infra/prisma/errors';
 import type { Buyer } from '@/application/domain/buyer';
-import type {
-  BuyerChanges,
-  BuyerRepository,
-} from '@/application/repositories/buyer.repository';
+import type { BuyerChanges, BuyerRepository } from '@/application/repositories/buyer.repository';
 import type { Prisma } from '@/generated/prisma/client';
+import { isMissingRecord } from '@/infra/prisma/errors';
+import { PrismaBuyerMapper } from '@/infra/prisma/mappers/buyer.mapper';
 
 export class PrismaBuyerRepository implements BuyerRepository {
   constructor(private readonly prisma: Prisma.TransactionClient) {}

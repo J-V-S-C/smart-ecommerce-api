@@ -1,5 +1,5 @@
-import { ValidationError } from '@/application/errors/error';
 import { User } from '@/application/domain/user';
+import { ValidationError } from '@/application/errors/error';
 import { validateRequiredText } from '@/application/helpers/validation';
 import { MAX_MONEY_CENTS } from '@/application/moneyMaxLimit';
 
@@ -36,15 +36,11 @@ export class Seller extends User {
 
   increaseBalance(amount: number) {
     if (!Number.isSafeInteger(amount) || amount <= 0) {
-      throw new ValidationError(
-        'Invalid amount. The value must be a positive integer.',
-      );
+      throw new ValidationError('Invalid amount. The value must be a positive integer.');
     }
     const balance = this._balance + amount;
     if (!Number.isSafeInteger(balance) || balance > MAX_MONEY_CENTS) {
-      throw new ValidationError(
-        'Balance exceeds the supported range in cents.',
-      );
+      throw new ValidationError('Balance exceeds the supported range in cents.');
     }
     this._balance = balance;
   }
@@ -55,15 +51,8 @@ export class Seller extends User {
     password: string,
     productIds: readonly string[],
   ): Promise<Seller> {
-    const creds = await this.prepareCredentials(email, password);
+    const creds = await Seller.prepareCredentials(email, password);
 
-    return new Seller(
-      creds.id,
-      name,
-      creds.email,
-      creds.passwordHash,
-      0,
-      productIds,
-    );
+    return new Seller(creds.id, name, creds.email, creds.passwordHash, 0, productIds);
   }
 }

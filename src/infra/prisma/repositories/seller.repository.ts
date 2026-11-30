@@ -1,14 +1,8 @@
-import {
-  PrismaSellerMapper,
-  sellerInclude,
-} from '@/infra/prisma/mappers/seller.mapper';
 import type { Seller } from '@/application/domain/seller';
-import type {
-  SellerChanges,
-  SellerRepository,
-} from '@/application/repositories/seller.repository';
+import type { SellerChanges, SellerRepository } from '@/application/repositories/seller.repository';
 import type { Prisma } from '@/generated/prisma/client';
 import { isMissingRecord } from '@/infra/prisma/errors';
+import { PrismaSellerMapper, sellerInclude } from '@/infra/prisma/mappers/seller.mapper';
 
 export class PrismaSellerRepository implements SellerRepository {
   constructor(private readonly prisma: Prisma.TransactionClient) {}

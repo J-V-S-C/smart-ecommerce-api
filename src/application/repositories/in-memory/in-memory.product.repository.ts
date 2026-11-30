@@ -28,9 +28,10 @@ export class InMemoryProductRepository implements ProductRepository {
     return Array.from(this.products.values(), (product) => this.copy(product));
   }
 
-  async searchProducts(query: ProductSearchQuery): Promise<Product[]> {
-    return filterAndSortProducts([...this.products.values()], query)
-      .map((product) => this.copy(product));
+  async searchProducts(options: ProductSearchQuery): Promise<Product[]> {
+    return filterAndSortProducts([...this.products.values()], options).map((product) =>
+      this.copy(product),
+    );
   }
 
   async update(id: string, changes: ProductChanges): Promise<Product | null> {
@@ -46,7 +47,7 @@ export class InMemoryProductRepository implements ProductRepository {
     return this.products.delete(id);
   }
 
-  // Compatibilidade com o contrato usado antes da expansão do CRUD.
+  // Support the repository save contract.
   async save(product: Product): Promise<void> {
     await this.create(product);
   }

@@ -4,3 +4,12 @@ src/generated
 dist
 .git
 *.log
+
+.env.*
+!.env.example
+.husky
+.vitest
+coverage
+release
+
+.cache/

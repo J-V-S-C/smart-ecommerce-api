@@ -1,0 +1,6 @@
+# Verified fictional OpenAPI passwords in historical commits only.
+# Exact fingerprints do not exclude the file, rule, current source, or future commits.
+a7b3026954c38d11a2d8d469e258eff52f7b0eb2:src/infra/http/openapi.ts:generic-api-key:23
+a7b3026954c38d11a2d8d469e258eff52f7b0eb2:src/infra/http/openapi.ts:generic-api-key:28
+5558ce0e0e4733cb328b84d5b6fb57f0d9335b43:src/infra/http/openapi.ts:generic-api-key:12
+253564744887b57f816eea04fa077550876c7c28:src/infra/http/openapi.ts:generic-api-key:14

@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS base
+FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS base
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates openssl \
@@ -11,7 +11,8 @@ FROM base AS build
 RUN npm install -g pnpm@10.33.0
 
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+COPY scripts/install-hooks.mjs ./scripts/install-hooks.mjs
+RUN HUSKY=0 pnpm install --frozen-lockfile
 
 COPY prisma.config.ts tsconfig.json tsconfig.build.json ./
 COPY prisma ./prisma
@@ -23,7 +24,7 @@ FROM build AS migrate
 CMD ["pnpm", "db:deploy"]
 
 FROM build AS production-dependencies
-RUN pnpm prune --prod
+RUN HUSKY=0 pnpm prune --prod
 
 FROM base AS runtime
 

@@ -1,6 +1,6 @@
-import { ValidationError } from '@/application/errors/error';
-import { comparePasswords, hashPassword } from '@/application/domain/auth';
 import { v4 as uuidv4 } from 'uuid';
+import { comparePasswords, hashPassword } from '@/application/domain/auth';
+import { ValidationError } from '@/application/errors/error';
 import { validateRequiredText } from '@/application/helpers/validation';
 import { MAX_MONEY_CENTS } from '@/application/moneyMaxLimit';
 
@@ -53,10 +53,7 @@ export abstract class User {
     this._email = User.normalizeEmail(email);
   }
 
-  async changePassword(
-    oldPassword: string,
-    newPassword: string,
-  ): Promise<void> {
+  async changePassword(oldPassword: string, newPassword: string): Promise<void> {
     if (!(await this.verifyPassword(oldPassword))) {
       throw new ValidationError('Invalid credentials.');
     }

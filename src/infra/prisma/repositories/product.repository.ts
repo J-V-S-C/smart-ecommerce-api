@@ -1,4 +1,3 @@
-import { PrismaProductMapper } from '@/infra/prisma/mappers/product.mapper';
 import type { Product } from '@/application/domain/product';
 import type {
   ProductChanges,
@@ -8,6 +7,7 @@ import type {
 import { filterAndSortProducts } from '@/application/repositories/product-search';
 import type { Prisma } from '@/generated/prisma/client';
 import { isMissingRecord } from '@/infra/prisma/errors';
+import { PrismaProductMapper } from '@/infra/prisma/mappers/product.mapper';
 
 export class PrismaProductRepository implements ProductRepository {
   constructor(private readonly prisma: Prisma.TransactionClient) {}
@@ -25,16 +25,16 @@ export class PrismaProductRepository implements ProductRepository {
   }
 
   async findAll(): Promise<Product[]> {
-    return (
-      await this.prisma.product.findMany({ orderBy: { name: 'asc' } })
-    ).map(PrismaProductMapper.toDomain);
+    return (await this.prisma.product.findMany({ orderBy: { name: 'asc' } })).map(
+      PrismaProductMapper.toDomain,
+    );
   }
 
-  async searchProducts(query: ProductSearchQuery): Promise<Product[]> {
+  async searchProducts(options: ProductSearchQuery): Promise<Product[]> {
     const rows = await this.prisma.product.findMany({
       where: { isPublished: true },
     });
-    return filterAndSortProducts(rows.map(PrismaProductMapper.toDomain), query);
+    return filterAndSortProducts(rows.map(PrismaProductMapper.toDomain), options);
   }
 
   async update(id: string, changes: ProductChanges): Promise<Product | null> {

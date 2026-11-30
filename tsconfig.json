@@ -8,17 +8,9 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"]
     }
   },
-  "include": [
-    "src/**/*.ts",
-    "tests/**/*.ts",
-    "prisma.config.ts"
-  ],
-  "exclude": [
-    "src/generated"
-  ]
+  "include": ["src/**/*.ts", "tests/**/*.ts", "prisma.config.ts"],
+  "exclude": ["src/generated"]
 }

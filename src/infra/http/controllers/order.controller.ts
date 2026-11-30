@@ -1,7 +1,7 @@
-import { OrderPresenter } from '@/infra/http/presenters/order.presenter';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { OrderService } from '@/application/services/order.service';
+import { OrderPresenter } from '@/infra/http/presenters/order.presenter';
 
 const idSchema = z.object({ id: z.uuid() });
 const createSchema = z.object({
@@ -14,26 +14,19 @@ export class OrderController {
 
   async createOrder(req: Request, res: Response): Promise<Response> {
     const body = createSchema.safeParse(req.body);
-    if (!body.success)
-      return res.status(400).json({ errors: body.error.issues });
+    if (!body.success) return res.status(400).json({ errors: body.error.issues });
     const id = await this.orderService.createOrder(body.data);
     return res.status(201).json({ id });
   }
 
   async getOrderById(req: Request, res: Response): Promise<Response> {
     const params = idSchema.safeParse(req.params);
-    if (!params.success)
-      return res.status(400).json({ errors: params.error.issues });
+    if (!params.success) return res.status(400).json({ errors: params.error.issues });
     const order = await this.orderService.findOrderById(params.data.id);
-    return order
-      ? res.status(200).json(OrderPresenter.toHTTP(order))
-      : res.sendStatus(404);
+    return order ? res.status(200).json(OrderPresenter.toHTTP(order)) : res.sendStatus(404);
   }
 
   async listOrders(_req: Request, res: Response): Promise<Response> {
-    return res
-      .status(200)
-      .json((await this.orderService.listOrders()).map(OrderPresenter.toHTTP));
+    return res.status(200).json((await this.orderService.listOrders()).map(OrderPresenter.toHTTP));
   }
-
 }

@@ -1,17 +1,26 @@
 import { Product, type ProductProps } from '@/application/domain/product';
 import { NotFoundError } from '@/application/errors/error';
 import { buildUpdate } from '@/application/helpers/buildUpdate';
-import type { SellerRepository } from '@/application/repositories/seller.repository';
 import type {
   ProductRepository,
   ProductSearchQuery,
 } from '@/application/repositories/product.repository';
+import type { SellerRepository } from '@/application/repositories/seller.repository';
 
 export type CreateProductInput = Omit<ProductProps, 'isPublished'>;
-export type UpdateProductInput = Partial<Pick<ProductProps,
-  'name' | 'description' | 'category' | 'price' | 'stockQuantity' |
-  'isPublished' | 'imageURLs' | 'brand'
->>;
+export type UpdateProductInput = Partial<
+  Pick<
+    ProductProps,
+    | 'name'
+    | 'description'
+    | 'category'
+    | 'price'
+    | 'stockQuantity'
+    | 'isPublished'
+    | 'imageURLs'
+    | 'brand'
+  >
+>;
 export class ProductService {
   constructor(
     private productRepository: ProductRepository,
@@ -53,8 +62,8 @@ export class ProductService {
     return this.productRepository.findAll();
   }
 
-  searchProducts(query: ProductSearchQuery): Promise<Product[]> {
-    return this.productRepository.searchProducts(query);
+  searchProducts(options: ProductSearchQuery): Promise<Product[]> {
+    return this.productRepository.searchProducts(options);
   }
 
   async updateProduct(id: string, input: UpdateProductInput): Promise<Product> {

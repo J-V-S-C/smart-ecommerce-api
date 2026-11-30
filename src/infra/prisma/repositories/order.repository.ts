@@ -1,12 +1,7 @@
-import {
-  PrismaOrderMapper,
-  orderInclude,
-} from '@/infra/prisma/mappers/order.mapper';
 import type { Order } from '@/application/domain/order';
-import type {
-  OrderRepository,
-} from '@/application/repositories/order.repository';
+import type { OrderRepository } from '@/application/repositories/order.repository';
 import type { Prisma } from '@/generated/prisma/client';
+import { orderInclude, PrismaOrderMapper } from '@/infra/prisma/mappers/order.mapper';
 
 export class PrismaOrderRepository implements OrderRepository {
   constructor(private readonly prisma: Prisma.TransactionClient) {}
@@ -36,5 +31,4 @@ export class PrismaOrderRepository implements OrderRepository {
       })
     ).map(PrismaOrderMapper.toDomain);
   }
-
 }

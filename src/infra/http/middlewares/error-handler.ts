@@ -9,7 +9,7 @@ const errorStatusMap: Record<string, number> = {
   INTERNAL_SERVER_ERROR: 500,
 };
 
-export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
+export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   if (res.headersSent) {
     return next(error);
   }

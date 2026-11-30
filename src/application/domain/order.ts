@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
-import { ValidationError } from '../errors/error';
 import { validateRequiredText } from '@/application/helpers/validation';
+import { ValidationError } from '../errors/error';
 
 export class Order {
   public readonly product_ids: readonly string[];
@@ -23,11 +23,7 @@ export class Order {
     this.product_ids = Object.freeze([...product_ids]);
   }
 
-  static create(
-    buyer_id: string,
-    product_ids: readonly string[],
-    seller_id: string,
-  ): Order {
+  static create(buyer_id: string, product_ids: readonly string[], seller_id: string): Order {
     return new Order(uuidv4(), buyer_id, product_ids, seller_id);
   }
 }
