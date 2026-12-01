@@ -1,8 +1,6 @@
 import { Order } from '@/application/domain/order';
 import { ValidationError } from '@/application/errors/error';
-import type {
-  OrderRepository,
-} from '@/application/repositories/order.repository';
+import type { OrderRepository } from '@/application/repositories/order.repository';
 
 export class InMemoryOrderRepository implements OrderRepository {
   private readonly orders = new Map<string, Order>();
@@ -26,11 +24,6 @@ export class InMemoryOrderRepository implements OrderRepository {
   }
 
   private copy(order: Order): Order {
-    return new Order(
-      order.id,
-      order.buyer_id,
-      order.product_ids,
-      order.seller_id,
-    );
+    return new Order(order.id, order.buyer_id, order.product_ids, order.seller_id);
   }
 }

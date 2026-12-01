@@ -1,9 +1,6 @@
 import { Buyer } from '@/application/domain/buyer';
 import { ValidationError } from '@/application/errors/error';
-import type {
-  BuyerChanges,
-  BuyerRepository,
-} from '@/application/repositories/buyer.repository';
+import type { BuyerChanges, BuyerRepository } from '@/application/repositories/buyer.repository';
 
 export class InMemoryBuyerRepository implements BuyerRepository {
   private readonly buyers = new Map<string, Buyer>();
@@ -35,6 +32,13 @@ export class InMemoryBuyerRepository implements BuyerRepository {
     this.ensureEmailAvailable(updated);
     this.buyers.set(id, updated);
     return this.copy(updated);
+  }
+
+  async incrementBalance(id: string, amount: number): Promise<Buyer | null> {
+    const buyer = await this.findById(id);
+    if (!buyer) return null;
+    buyer.increaseBalance(amount);
+    return this.update(id, { balance: buyer.balance });
   }
 
   async delete(id: string): Promise<boolean> {

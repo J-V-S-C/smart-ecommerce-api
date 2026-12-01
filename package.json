@@ -3,13 +3,31 @@
     "dev": "prisma generate && node --watch --import tsx src/server.ts",
     "build": "prisma generate && tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths && prisma validate",
     "start": "node dist/server.js",
-    "test": "vitest run",
+    "test": "pnpm test:unit",
     "test:watch": "vitest",
-    "test:integration": "vitest run tests/integration",
+    "test:integration": "INTEGRATION_TEST_REQUIRED=true vitest run tests/integration",
     "check": "prisma generate && tsc --noEmit && prisma validate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "prepare": "node scripts/install-hooks.mjs",
+    "lint": "biome ci --error-on-warnings .",
+    "format": "biome format --write .",
+    "validate": "pnpm validate:ci && pnpm validate:security",
+    "validate:dependencies": "pnpm audit --audit-level high",
+    "validate:secrets": "bash scripts/check-secrets.sh",
+    "validate:production": "pnpm validate:release",
+    "lint:workflow": "docker run --rm --network none --volume \"$PWD:/repo:ro\" --workdir /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667",
+    "lint:shell": "docker run --rm --network none --volume \"$PWD:/mnt:ro\" koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d scripts/*.sh .husky/pre-commit",
+    "precommit": "lint-staged --hide-all --diff-filter=ACMRD",
+    "test:unit": "vitest run tests/unit",
+    "validate:ci": "pnpm lint && pnpm lint:workflow && pnpm lint:shell && pnpm check && pnpm test:coverage:unit && pnpm build",
+    "validate:security": "pnpm validate:dependencies && pnpm validate:source && pnpm validate:secrets",
+    "validate:full": "pnpm validate && pnpm validate:release",
+    "validate:release": "bash scripts/validate-production.sh",
+    "validate:source": "docker run --rm --volume \"$PWD:/src:ro\" --workdir /src semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062 semgrep scan --config p/nodejs --config https://raw.githubusercontent.com/semgrep/semgrep-rules/a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2/javascript/lang/security/detect-child-process.yaml --error --strict --no-git-ignore --metrics=off --disable-version-check --exclude src/generated src app.ts scripts",
+    "test:coverage": "INTEGRATION_TEST_REQUIRED=true vitest run --coverage",
+    "test:coverage:unit": "vitest run tests/unit --coverage --coverage.include='src/application/**/*.ts'"
   },
   "dependencies": {
     "@google/genai": "^2.30.0",
@@ -29,14 +47,29 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.5",
     "@types/pg": "^8.23.1",
     "@types/swagger-ui-express": "^4.1.8",
+    "@vitest/coverage-v8": "5.0.5",
+    "husky": "9.1.7",
+    "lint-staged": "17.6.3",
     "prisma": "^7.10.1",
     "tsc-alias": "^1.9.12",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
+  },
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24 <25",
+    "pnpm": "10.33.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "@prisma/config>effect": "3.22.1"
+    }
   }
 }

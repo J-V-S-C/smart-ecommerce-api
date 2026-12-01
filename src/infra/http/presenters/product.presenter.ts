@@ -1,7 +1,7 @@
 import type { Product } from '@/application/domain/product';
 
-export class ProductPresenter {
-  static toHTTP(product: Product) {
+export const ProductPresenter = {
+  toHTTP(product: Product) {
     return {
       id: product.id,
       name: product.name,
@@ -14,5 +14,5 @@ export class ProductPresenter {
       brand: product.brand,
       sellerId: product.sellerId,
     };
-  }
-}
+  },
+};

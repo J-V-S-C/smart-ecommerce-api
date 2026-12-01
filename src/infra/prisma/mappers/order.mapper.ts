@@ -6,18 +6,24 @@ export const orderInclude = {
 } satisfies Prisma.OrderInclude;
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
-export class PrismaOrderMapper {
-  static toDomain(row: OrderRow): Order {
-    return new Order(row.id, row.buyerId,
-      row.products.map((product) => product.productId), row.sellerId);
-  }
+export const PrismaOrderMapper = {
+  toDomain(row: OrderRow): Order {
+    return new Order(
+      row.id,
+      row.buyerId,
+      row.products.map((product) => product.productId),
+      row.sellerId,
+    );
+  },
 
-  static toPrisma(order: Order): Prisma.OrderUncheckedCreateInput {
+  toPrisma(order: Order): Prisma.OrderUncheckedCreateInput {
     return {
       id: order.id,
       buyerId: order.buyer_id,
       sellerId: order.seller_id,
-      products: { create: order.product_ids.map((productId, position) => ({ productId, position })) },
+      products: {
+        create: order.product_ids.map((productId, position) => ({ productId, position })),
+      },
     };
-  }
-}
+  },
+};

@@ -1,5 +1,5 @@
 import { Buyer } from '@/application/domain/buyer';
-import { NotFoundError } from '@/application/errors/error';
+import { NotFoundError, ValidationError } from '@/application/errors/error';
 import { buildUpdate } from '@/application/helpers/buildUpdate';
 import type { BuyerRepository } from '@/application/repositories/buyer.repository';
 
@@ -29,16 +29,9 @@ export class BuyerService {
   }
 
   async updateBuyer(id: string, input: UpdateBuyerInput): Promise<Buyer> {
-    const buyerToUpdate = await this.buyerRepository.findById(id);
-    if (!buyerToUpdate) throw new NotFoundError('Buyer was not found.');
+    const buyer = await this.buyerRepository.findById(id);
+    if (!buyer) throw new NotFoundError('Buyer was not found.');
 
-    const buyer = Buyer.restore(
-      buyerToUpdate.id,
-      buyerToUpdate.name,
-      buyerToUpdate.email,
-      buyerToUpdate.passwordHash,
-      buyerToUpdate.balance,
-    );
     const updateInput = buildUpdate<Required<UpdateBuyerInput>>(input, {
       name: (name) => {
         buyer.rename(name);
@@ -51,6 +44,16 @@ export class BuyerService {
     });
 
     const updatedBuyer = await this.buyerRepository.update(id, updateInput);
+    if (!updatedBuyer) throw new NotFoundError('Buyer was not found.');
+    return updatedBuyer;
+  }
+
+  async deposit(id: string, amount: number): Promise<Buyer> {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new ValidationError('Amount must be a positive safe integer.');
+    }
+
+    const updatedBuyer = await this.buyerRepository.incrementBalance(id, amount);
     if (!updatedBuyer) throw new NotFoundError('Buyer was not found.');
     return updatedBuyer;
   }

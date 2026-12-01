@@ -1,7 +1,7 @@
 import { Order } from '@/application/domain/order';
 import { NotFoundError } from '@/application/errors/error';
-import type { OrderRepository } from '@/application/repositories/order.repository';
 import type { IPurchaseTransaction } from '@/application/ITransactions';
+import type { OrderRepository } from '@/application/repositories/order.repository';
 
 export interface CreateOrderInput {
   buyer_id: string;
@@ -15,11 +15,7 @@ export class OrderService {
     private purchaseTransaction: IPurchaseTransaction,
   ) {}
 
-  async createOrder({
-    buyer_id,
-    seller_id,
-    product_ids,
-  }: CreateOrderInput): Promise<string> {
+  async createOrder({ buyer_id, seller_id, product_ids }: CreateOrderInput): Promise<string> {
     const order = Order.create(buyer_id, product_ids, seller_id);
 
     await this.purchaseTransaction.execute(async (repositories) => {
@@ -33,9 +29,8 @@ export class OrderService {
       }
 
       for (const product_id of [...order.product_ids].sort()) {
-        // assim n modifica o original no sort, apenas na hora de realizar o for
-        const product =
-          await repositories.productRepository.findById(product_id);
+        // Sort a copy to preserve the original product order.
+        const product = await repositories.productRepository.findById(product_id);
         if (!product) {
           throw new NotFoundError();
         }
@@ -44,12 +39,9 @@ export class OrderService {
         buyer.decreaseBalance(product.price);
         seller.increaseBalance(product.price);
 
-        const updatedProduct = await repositories.productRepository.update(
-          product.id,
-          {
-            stockQuantity: product.stockQuantity,
-          },
-        );
+        const updatedProduct = await repositories.productRepository.update(product.id, {
+          stockQuantity: product.stockQuantity,
+        });
         if (!updatedProduct) {
           throw new NotFoundError();
         }
@@ -58,12 +50,9 @@ export class OrderService {
       const updatedBuyer = await repositories.buyerRepository.update(buyer.id, {
         balance: buyer.balance,
       });
-      const updatedSeller = await repositories.sellerRepository.update(
-        seller.id,
-        {
-          balance: seller.balance,
-        },
-      );
+      const updatedSeller = await repositories.sellerRepository.update(seller.id, {
+        balance: seller.balance,
+      });
 
       if (!updatedBuyer || !updatedSeller) {
         throw new NotFoundError();

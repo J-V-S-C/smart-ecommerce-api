@@ -11,9 +11,10 @@ export interface CreateSellerInput {
 
 type SellerProfileFields = Partial<Pick<CreateSellerInput, 'name' | 'email'>>;
 
-export type UpdateSellerInput = SellerProfileFields & Partial<Pick<CreateSellerInput, 'password'>> & {
-  oldPassword?: string;
-};
+export type UpdateSellerInput = SellerProfileFields &
+  Partial<Pick<CreateSellerInput, 'password'>> & {
+    oldPassword?: string;
+  };
 
 export class SellerService {
   constructor(private sellerRepository: SellerRepository) {}

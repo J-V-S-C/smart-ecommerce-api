@@ -1,9 +1,6 @@
 import { Seller } from '@/application/domain/seller';
 import { ValidationError } from '@/application/errors/error';
-import type {
-  SellerChanges,
-  SellerRepository,
-} from '@/application/repositories/seller.repository';
+import type { SellerChanges, SellerRepository } from '@/application/repositories/seller.repository';
 
 export class InMemorySellerRepository implements SellerRepository {
   private readonly sellers = new Map<string, Seller>();

@@ -13,9 +13,6 @@ export async function hashPassword(password: string): Promise<string> {
   });
 }
 
-export function comparePasswords(
-  hash: string,
-  password: string,
-): Promise<boolean> {
+export function comparePasswords(hash: string, password: string): Promise<boolean> {
   return argon2.verify(hash, password);
 }

@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
 import type { Request, Response } from 'express';
-import { InMemoryProductRepository } from '@/application/repositories/in-memory/in-memory.product.repository';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { Seller } from '@/application/domain/seller';
+import { InMemoryProductRepository } from '@/application/repositories/in-memory/in-memory.product.repository';
 import { InMemorySellerRepository } from '@/application/repositories/in-memory/in-memory.seller.repository';
 import { ProductService } from '@/application/services/product.service';
 import { ProductController } from '@/infra/http/controllers/product.controller';
+import { searchCatalog } from '../../fixtures/search-catalog';
 
 function response() {
   const result = { statusCode: 200, body: undefined as unknown };
@@ -41,7 +42,9 @@ describe('ProductController stock quantity', () => {
   let controller: ProductController;
   beforeEach(async () => {
     const sellers = new InMemorySellerRepository();
-    await sellers.create(Seller.restore(input.sellerId, 'Store', 'store@example.com', 'test-hash', 0, []));
+    await sellers.create(
+      Seller.restore(input.sellerId, 'Store', 'store@example.com', 'test-hash', 0, []),
+    );
     controller = new ProductController(
       new ProductService(new InMemoryProductRepository(), sellers),
     );
@@ -83,20 +86,93 @@ describe('ProductController stock quantity', () => {
     expect(result.result.statusCode).toBe(400);
   });
 
-  it.each(['invalid', 123, true, null])('rejects invalid sellerId %s on creation and update', async (sellerId) => {
+  it('accepts structured brand search and optional price ordering', async () => {
     const created = response();
-    await controller.createProduct(request(input), created.res);
+    await controller.createProduct(request({ ...input, brand: 'Aurora' }), created.res);
     const { id } = created.result.body as { id: string };
-    const invalidCreate = response();
-    await controller.createProduct(request({ ...input, sellerId }), invalidCreate.res);
-    expect(invalidCreate.result.statusCode).toBe(400);
-    const invalidUpdate = response();
-    await controller.updateProduct(request({ sellerId }, id), invalidUpdate.res);
-    expect(invalidUpdate.result.statusCode).toBe(400);
+    await controller.updateProduct(request({ isPublished: true }, id), response().res);
+    const req = request();
+    req.query = { brand: 'Aurora', sortBy: 'price', limit: '1' };
     const found = response();
-    await controller.getProductById(request({}, id), found.res);
-    expect(found.result.body).toMatchObject({ sellerId: input.sellerId });
+    await controller.searchProducts(req, found.res);
+    expect(found.result.statusCode).toBe(200);
+    expect(found.result.body).toMatchObject([{ id, brand: 'Aurora' }]);
+    req.query = { sortBy: 'unknown' };
+    const invalid = response();
+    await controller.searchProducts(req, invalid.res);
+    expect(invalid.result.statusCode).toBe(400);
   });
+
+  it('combines all structured fields and applies a string limit to eligible results', async () => {
+    const repository = new InMemoryProductRepository();
+    for (const product of searchCatalog()) await repository.create(product);
+    const searchController = new ProductController(
+      new ProductService(repository, new InMemorySellerRepository()),
+    );
+    const req = request();
+    req.query = {
+      name: 'mouse',
+      brand: 'Logitech',
+      description: 'wireless',
+      category: 'peripherals',
+      sortBy: 'price',
+      limit: '1',
+    };
+    const found = response();
+    await searchController.searchProducts(req, found.res);
+    expect(found.result.statusCode).toBe(200);
+    expect(found.result.body).toEqual([
+      expect.objectContaining({ id: 'mouse', brand: 'Logitech' }),
+    ]);
+  });
+
+  it.each(['name', 'brand', 'description', 'category', 'query'])(
+    'rejects repeated or structured %s values',
+    async (field) => {
+      const req = request();
+      req.query = { [field]: ['mouse', 'keyboard'] };
+      const invalid = response();
+      await controller.searchProducts(req, invalid.res);
+      expect(invalid.result.statusCode).toBe(400);
+    },
+  );
+
+  it.each(['0', '101', '1.5', 'invalid', ['1', '2']])(
+    'rejects invalid search limit %s',
+    async (limit) => {
+      const req = request();
+      req.query = { name: 'mouse', limit };
+      const invalid = response();
+      await controller.searchProducts(req, invalid.res);
+      expect(invalid.result.statusCode).toBe(400);
+    },
+  );
+
+  it('rejects unsupported search parameters instead of ignoring them', async () => {
+    const req = request();
+    req.query = { manufacturer: 'mouse' };
+    const invalid = response();
+    await controller.searchProducts(req, invalid.res);
+    expect(invalid.result.statusCode).toBe(400);
+  });
+
+  it.each(['invalid', 123, true, null])(
+    'rejects invalid sellerId %s on creation and update',
+    async (sellerId) => {
+      const created = response();
+      await controller.createProduct(request(input), created.res);
+      const { id } = created.result.body as { id: string };
+      const invalidCreate = response();
+      await controller.createProduct(request({ ...input, sellerId }), invalidCreate.res);
+      expect(invalidCreate.result.statusCode).toBe(400);
+      const invalidUpdate = response();
+      await controller.updateProduct(request({ sellerId }, id), invalidUpdate.res);
+      expect(invalidUpdate.result.statusCode).toBe(400);
+      const found = response();
+      await controller.getProductById(request({}, id), found.res);
+      expect(found.result.body).toMatchObject({ sellerId: input.sellerId });
+    },
+  );
 
   it.each([undefined, 0, 12, 2_147_483_647])(
     'creates and returns stock quantity %s',
@@ -127,16 +203,10 @@ describe('ProductController stock quantity', () => {
       await controller.createProduct(request(input), created.res);
       const { id } = created.result.body as { id: string };
       const invalidCreate = response();
-      await controller.createProduct(
-        request({ ...input, stockQuantity }),
-        invalidCreate.res,
-      );
+      await controller.createProduct(request({ ...input, stockQuantity }), invalidCreate.res);
       expect(invalidCreate.result.statusCode).toBe(400);
       const invalidUpdate = response();
-      await controller.updateProduct(
-        request({ stockQuantity }, id),
-        invalidUpdate.res,
-      );
+      await controller.updateProduct(request({ stockQuantity }, id), invalidUpdate.res);
       expect(invalidUpdate.result.statusCode).toBe(400);
       const found = response();
       await controller.getProductById(request({}, id), found.res);
@@ -146,16 +216,10 @@ describe('ProductController stock quantity', () => {
 
   it('updates stock, preserves it in other patches, and returns it in listing and search', async () => {
     const created = response();
-    await controller.createProduct(
-      request({ ...input, stockQuantity: 12 }),
-      created.res,
-    );
+    await controller.createProduct(request({ ...input, stockQuantity: 12 }), created.res);
     const { id } = created.result.body as { id: string };
     const patched = response();
-    await controller.updateProduct(
-      request({ stockQuantity: 5 }, id),
-      patched.res,
-    );
+    await controller.updateProduct(request({ stockQuantity: 5 }, id), patched.res);
     expect(patched.result.body).toMatchObject({ stockQuantity: 5 });
     const published = response();
     await controller.updateProduct(
@@ -170,10 +234,7 @@ describe('ProductController stock quantity', () => {
     await controller.listProducts(request(), listed.res);
     expect(listed.result.body).toMatchObject([{ id, stockQuantity: 5 }]);
     const depleted = response();
-    await controller.updateProduct(
-      request({ stockQuantity: 0 }, id),
-      depleted.res,
-    );
+    await controller.updateProduct(request({ stockQuantity: 0 }, id), depleted.res);
     expect(depleted.result.body).toMatchObject({ stockQuantity: 0 });
   });
 });

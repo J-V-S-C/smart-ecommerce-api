@@ -1,189 +1,303 @@
-# Backend
+# Commerce Copilot Backend
 
-## Docker
+TypeScript and Express API for managing a product catalog, buyers, sellers, and
+orders. PostgreSQL stores application data through Prisma. Gemini converts
+natural-language shopping requests into catalog searches.
 
-Com `backend/.env` preenchido, execute dentro de `backend`:
+## Run with Docker
+
+Copy `.env.example` to `.env` and configure `POSTGRES_USER`, `POSTGRES_PASSWORD`,
+`POSTGRES_DB`, `DATABASE_URL`, and `PORT`. Use `db` as the database hostname in
+`DATABASE_URL` and the same credentials as the `POSTGRES_*` values.
+
+Run these commands from `backend`:
 
 ```bash
 docker compose up --build -d
 docker compose ps
 ```
 
-A API fica em `http://localhost:<PORT>`, usando a porta definida em `PORT` no `.env`.
-`PORT` é obrigatório e deve ser um inteiro entre 1 e 65535; não há porta padrão.
-O Compose sobe o PostgreSQL, espera o banco ficar saudável, aplica as migrações
-e então inicia o backend. `GET /health` confirma que a API consegue consultar o
-PostgreSQL. O banco usa um volume persistente; `docker compose down`
-para os serviços sem apagar os dados.
+Compose starts PostgreSQL, waits for database readiness, applies migrations, and
+starts the API at `http://localhost:<PORT>`. `PORT` is required and must be an
+integer from 1 to 65535. `GET /health` checks database connectivity.
 
-O Compose lê `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`
-e `PORT` de `.env`. Na `DATABASE_URL` usada pelo Compose, o host deve
-ser `db`, que é o nome do serviço PostgreSQL na rede interna. Mantenha nessa URL
-as mesmas credenciais definidas nas variáveis `POSTGRES_*`.
+After code or schema changes, rebuild with `docker compose up --build -d`.
+Inspect startup and migration output with `docker compose logs migrate api`.
+`docker compose down` stops the services while preserving the database volume.
 
-Após alterações no código ou no schema, execute `docker compose up --build -d`
-para reconstruir o cliente Prisma e a API, aplicar as migrações pelo serviço
-`migrate` e recriar o container. `docker compose logs migrate api` mostra o resultado.
-O hostname `db` só resolve dentro da rede Docker: com essa configuração, execute
-migrações pelo Compose, e não com `pnpm db:deploy` no host.
+## Local development
 
-## PostgreSQL
+Configure `.env` with a local PostgreSQL `DATABASE_URL` and a valid `PORT`.
+For a database running on the host, use `localhost` as the database hostname.
 
-1. Crie um banco PostgreSQL e copie `.env.example` para `.env`.
-2. Para executar fora do Docker, ajuste o host de `DATABASE_URL` para `localhost`.
-3. Execute `pnpm install`, `pnpm db:deploy` e `pnpm dev` dentro de `backend`.
+```bash
+pnpm install
+pnpm db:deploy
+pnpm dev
+```
 
-`pnpm db:deploy` aplica a migração versionada. Durante mudanças no schema, use
-`pnpm db:migrate` para criar uma nova migração. `pnpm check` gera o cliente Prisma,
-verifica TypeScript e valida o schema.
+`pnpm db:deploy` applies versioned migrations. Use `pnpm db:migrate` to create
+migrations during schema development. For the Compose database, run migrations
+through Compose because the hostname `db` resolves within its network.
+
+## Architecture
+
+- `src/application/domain`: entities, validation, credentials, and business rules.
+- `src/application/services`: application operations and repository coordination.
+- `src/application/repositories`: repository contracts and shared search logic.
+- `src/infra/prisma`: PostgreSQL repositories, mappers, and transaction handling.
+- `src/infra/http`: routes, controllers, response presenters, and OpenAPI schemas.
+- `src/infra/composition`: application dependency wiring.
+
+Internal imports use `@/` for `src/`. The production build compiles TypeScript to
+`dist` and resolves import aliases with `tsc-alias`. Production runs the compiled
+JavaScript with `node dist/server.js`.
+
+Prisma generates its client in `src/generated/prisma`. Run `pnpm db:generate` to
+regenerate it without changing the database.
 
 ## API
 
-### Swagger
+Swagger UI is served at `/docs` and the OpenAPI document at `/openapi.json`.
+The UI and its assets are served locally. Its examples use fictional data;
+create records to obtain valid IDs for subsequent operations.
 
-Com a API iniciada, abra `http://localhost:<PORT>/docs`, usando o mesmo `PORT` do `.env`.
-A interface Swagger UI permite filtrar os recursos e executar chamadas em **Try it out**.
-A especificação OpenAPI está em `/openapi.json`; interface e assets são servidos
-pelo backend, sem CDN.
+| Resource | Path | Required creation fields |
+| --- | --- | --- |
+| Product | `/products` | `name`, `description`, `category`, `price`, `sellerId` |
+| Buyer | `/buyers` | `name`, `email`, `password` |
+| Seller | `/sellers` | `name`, `email`, `password` |
+| Order | `/orders` | `buyer_id`, `seller_id`, `product_ids` |
 
-Os exemplos são fictícios, válidos para os controllers e não populam o banco.
-Crie primeiro um vendedor e um comprador, depois o produto com o `sellerId` retornado.
-Use esses IDs nos pedidos. Vendedores são criados sem produtos; `product_ids` não é aceito no cadastro. Produtos de outro vendedor não podem ser reassociados. A busca `/ai` requer `GEMINI_API_KEY` válida.
+All resources support creation, listing, and lookup by ID. Products, buyers, and
+sellers also support partial updates and deletion. Orders are immutable.
 
-`sellerId` é um UUID obrigatório na criação de produtos e nas respostas.
-O `sellerId` é imutável e não é aceito no `PATCH`.
-Crie o vendedor antes do produto. O schema exige uma referência a um vendedor existente.
-A migração `20261128130000_product_seller_id` adiciona a coluna e
-`20261128140000_require_product_seller` a torna obrigatória, com índice e chave
-estrangeira. Produtos existentes precisam ter um vendedor válido antes da segunda migração.
-Produtos são criados como rascunho (`isPublished: false`), mesmo se o corpo de
-criação informar `isPublished: true`. `brand` e `imageURLs` são opcionais e
-persistidos, com padrões `""` e `[]`. O campo opcional `stockQuantity` informa
-a quantidade disponível: inteiro entre 0 e 2147483647, com padrão 0. Ele pode ser
-definido no `POST`, atualizado no `PATCH` e aparece nas respostas de produtos.
-A migração de estoque mantém os produtos existentes com quantidade 0 e impede
-valores negativos no banco. Aplique-a antes de iniciar esta versão.
-O estoque é global por produto, inclusive quando associado a vários vendedores.
-A criação de pedidos exige produtos publicados com estoque disponível.
+Creation returns `201` with `{ "id": "..." }`; deletion returns `204`.
+Invalid input returns `400`, missing records return `404`, and insufficient
+balance returns `409` with code `INSUFFICIENT_BALANCE_ERROR`.
+Unhandled internal errors and database reference conflicts return `500`.
 
-`PATCH /products/:id` permite alterar esses campos e o estado de publicação; `PATCH /products/:id/publish` e
-`PATCH /products/:id/unpublish` também persistem esse estado. Busca e IA retornam
-somente produtos publicados. Listagem e consulta por ID continuam mostrando
-rascunhos para administração.
+### Products
 
-A nova migração preserva os registros existentes como rascunhos, sem marca e sem
-imagens. Execute `pnpm db:deploy` antes de iniciar esta versão e publique os
-produtos que devem aparecer nas buscas. A tabela legada `AISeller` e suas relações
-foram preservadas para não excluir dados; ela não possui mais rotas na API.
-Erros internos e conflitos de banco usam o tratamento padrão do Express e retornam `500`.
+Create a seller before creating products. Each product requires an existing
+seller UUID; `sellerId` is immutable. Sellers cannot reassign products through
+`product_ids`.
 
-### Recursos
+Products are created as drafts (`isPublished: false`). Optional fields include
+`brand` (default `""`), `imageURLs` (default `[]`), and `stockQuantity` (default `0`).
+Stock is a nonnegative integer up to 2147483647. Update publication through
+`PATCH /products/:id` or the `/publish` and `/unpublish` PATCH endpoints.
 
-Todos os recursos oferecem `POST /`, `GET /` e `GET /:id`.
-Produtos, compradores e vendedores também oferecem `PATCH /:id` e `DELETE /:id`.
-Pedidos não oferecem atualização nem exclusão. O `POST` responde `201` com `{ "id": "..." }`; o `DELETE`
-responde `204` quando remove o registro. IDs inválidos retornam `400`, registros
-ausentes retornam `404`. Conflitos de referências no banco atualmente retornam `500`.
+Search returns published products. Listing and lookup by ID also return drafts
+for administration. Orders require published products with sufficient stock.
 
-| Recurso  | Caminho       | Campos de criação                                  |
-| -------- | ------------- | -------------------------------------------------- |
-| Product  | `/products`   | `name`, `description`, `category`, `price`, `sellerId`         |
-| Buyer    | `/buyers`     | `name`, `email`, `password`                                  |
-| Seller   | `/sellers`    | `name`, `email`, `password` |
-| Order    | `/orders`     | `buyer_id`, `seller_id`, `product_ids`                           |
-
-Pedidos recebem e retornam `buyer_id`, `seller_id` e `product_ids` (array não vazio de UUIDs).
-A ordem e repetições dos IDs são preservadas. A criação de pedidos transfere saldo do comprador ao vendedor e reduz o estoque
-em uma transação. O registro da compra não pode ser alterado ou excluído pela API.
-A migração `20261128000000_order_seller_and_products` preserva cada produto dos pedidos
-antigos e atribui o vendedor apenas quando existe exatamente um vendedor associado ao
-produto em `SellerProducts` ou `AISeller`. Se faltar vendedor ou houver ambiguidade,
-a migração é interrompida sem alterar dados: resolva as associações legadas antes de
-reaplicar. Aplique a migração antes de iniciar esta versão.
-
-`PATCH` aceita um subconjunto não vazio dos campos editáveis.
-Produtos não aceitam alteração de `sellerId`; vendedores não aceitam `product_ids`.
-Para alterar a senha do vendedor, envie `password` e `oldPassword`; a senha atual é
-verificada pelo domínio antes de persistir qualquer campo da atualização.
-Para compradores, o `POST` exige `name`, `email` e `password`; o `PATCH` aceita
-apenas `name` e `email`. O saldo não pode ser alterado pelo cadastro. As respostas de compradores preservam `id`, `name` e `balance`,
-sem retornar credenciais. Para `Seller`,
-`email` deve ser válido e único, e `password` deve ter pelo menos 8 caracteres.
-A senha é armazenada com Argon2id; respostas de `GET`, `PATCH` e listagem nunca
-incluem a senha ou seu hash. O schema atual exige email único e hash de senha em compradores e vendedores.
-Compradores e vendedores novos começam com saldo zero; o domínio restaura
-os saldos persistidos sem criar novas credenciais. O preço e
-o saldo são centavos inteiros, armazenados como `Int`: `1000` representa 10,00.
-O preço deve ser positivo e o saldo não negativo; o limite de ambos é 2147483647
-centavos (limite do INTEGER do PostgreSQL). Produtos são associados ao vendedor
-somente na criação pelo `sellerId`; `Order` e `AISeller` referenciam registros
-existentes. Produtos, compradores e vendedores usados em pedidos, ou vendedores e produtos
-usados em `AISeller`, não podem ser excluídos até que as referências sejam
-removidas.
-
-As rotas de vendedores ainda não têm autenticação ou autorização; as credenciais
-persistidas não concedem acesso nem protegem alterações de cadastro nesta versão.
-
-`GET /products/search` aceita `name`, `category`, `sortBy` (`name` ou `price`),
-`sortOrder` (`asc` ou `desc`) e `limit` (1 a 100). A ordenação padrão é por nome
-crescente. Sem `limit`, retorna todos os produtos encontrados. A busca ignora
-acentos e diferenças entre maiúsculas e minúsculas. Por exemplo:
+### Product search
 
 ```text
-GET /products/search?name=oculos&sortBy=price&sortOrder=asc
+GET /products/search?query=sunglasses
+GET /products/search?name=mouse&brand=Logitech&description=wireless&category=peripherals&sortBy=price&limit=5
 ```
 
-`POST /ai` recebe `{ "input": "..." }`. A IA extrai os filtros e a ordenação
-para a busca; a resposta é um array de objetos com `name` e `price` formatado
-(por exemplo, `{ "name": "Mouse", "price": "$ 0.30" }`). Retorna todos os produtos
-encontrados, salvo quando o pedido especifica um limite; sem resultados, retorna `[]`.
+| Parameter | Behavior |
+| --- | --- |
+| `query` | Search terms across product name, brand, category, and description |
+| `name` | Required words or prefixes in the product name |
+| `brand` | Required complete words in the brand field |
+| `description` | Required words or prefixes in the description |
+| `category` | Required words or prefixes in the category |
+| `sortBy` | Optional `name` or `price` ordering within equally relevant results |
+| `sortOrder` | `asc` (default) or `desc` for the requested secondary ordering |
+| `limit` | Optional maximum result count, from 1 to 100 |
 
-Os presenters em `src/infra/http/presenters` definem os campos das respostas de cada
-controller. Validação de entrada e status HTTP permanecem nos controllers.
+Search ignores case, accents, and English connecting words such as `of`, `the`,
+and `with`. Any meaningful query term can qualify a product; additional matches
+increase its score. Exact words receive the full field weight, and prefixes of
+at least three characters receive half. For example, `sung` matches `Sunglasses`.
+Interior substrings do not match. Each distinct query term contributes its
+strongest field match:
 
-O cliente Prisma é gerado em `src/generated/prisma` e não é versionado.
-A imagem de produção compila o TypeScript para `dist` durante o build e executa
-somente o JavaScript compilado no runtime.
+| Field | Weight |
+| --- | --- |
+| Name | 8 |
+| Brand | 4 |
+| Category | 3 |
+| Description | 1 |
 
-Saldo insuficiente retorna HTTP `409` com `code: "INSUFFICIENT_BALANCE_ERROR"`.
-A migração `20261128150000_money_integer_cents` converte as colunas monetárias
-para INTEGER e preserva os valores inteiros existentes como centavos. Ela rejeita
-frações e valores fora da faixa; não tenta adivinhar a unidade de dados antigos.
-Se houver valores legados em unidade monetária, converta-os explicitamente para
-centavos antes de aplicar essa migração. Ela não é aplicada pela geração do cliente.
+Every supplied name, brand, description, and category constraint must match its
+own field. All meaningful terms in each constraint are required. Brand matching
+uses complete words; the other fields also support prefixes. A brand mentioned
+only in a description does not satisfy a brand constraint. Empty fields are
+ignored; nonempty fields containing only punctuation or connecting words match
+nothing. Unknown search parameters return `400`.
 
-## Prisma e imports
+Relevance is always the primary ordering. Field constraints contribute their
+weighted word matches; each broad query term contributes its strongest field
+match. Requested price or name sorting orders products with equal relevance.
+For example, a cheap receiver mentioning a mouse in its description ranks below
+a mouse whose name matches, even with `sortBy=price`. This preserves product
+relevance when requesting the cheapest result. Ties then use name ascending and
+ID. Without search text, results use the requested ordering or name ascending.
+Limits apply after eligibility and ordering; omitting `limit` returns all matches.
 
-Os imports internos usam `@/` para `src/`. TypeScript, tsx e Vitest resolvem o
-alias; o build usa `tsc-alias` para converter os imports emitidos para caminhos relativos em `dist`,
-permitindo executar `node dist/server.js` sem um carregador adicional.
-Os mappers em `src/infra/prisma/mappers` convertem os quatro recursos entre
-Prisma e domínio, incluindo valores em centavos inteiros, credenciais e relações ordenadas.
+Catalog names, descriptions, and categories use English. Brand names and model
+identifiers retain their original spelling. Direct search accepts English terms.
+The AI search tool is instructed to interpret requests in other languages and
+produce English query terms and categories.
 
-Dentro de `backend`, regenere apenas o cliente com:
+### AI search
+
+`POST /ai` accepts `{ "input": "..." }` and requires `GEMINI_API_KEY`.
+The model calls `searchProducts` with separate `name`, `brand`, `description`,
+and `category` constraints, optional broad `query` terms, and requested ordering
+or limits. The same relevance rules apply to
+AI and direct searches.
+
+The response contains product names and formatted prices, for example
+`[{ "name": "Mouse", "price": "$ 0.30" }]`. No matches return `[]`.
+
+### Buyers, sellers, and orders
+
+Emails are unique and passwords contain at least eight characters. Passwords are
+stored as Argon2id hashes and excluded from responses. New accounts start with
+zero balance. Buyer responses contain `id`, `name`, and `balance`.
+
+Buyer updates accept `name` and `email`. Seller password changes require
+`password` and `oldPassword`; the current password is verified before changes
+are persisted. Routes do not enforce authentication or authorization.
+
+Prices and balances are integer cents: `1000` represents 10.00. Prices must be
+positive and balances nonnegative, with a maximum of 2147483647 cents.
+
+Orders accept a nonempty array of product UUIDs in `product_ids`, preserving
+order and repeated IDs. Creation transfers the total from buyer to seller and
+reduces stock in one transaction. Records referenced by orders cannot be deleted.
+
+## Database migrations
+
+Apply migrations before starting a new build. Migrations preserve historical
+orders and require valid seller references and account credentials. Existing
+records must satisfy those prerequisites before the corresponding migrations
+can complete. Monetary migrations preserve integer amounts as cents and reject
+fractions or values outside the supported range.
+
+Database reset commands erase data. Use them only with an explicitly disposable
+database. Client generation does not apply migrations or reset data.
+
+## Validation stages
+
+Use Node.js 24, pnpm 10.33.0, and Docker with Compose 2.24.4 or newer. Run
+`pnpm install --frozen-lockfile` to install dependencies and the Husky hook.
+
+| Stage | Checks | Entry point |
+| --- | --- | --- |
+| Pre-commit | Staged formatting/lint, staged secrets, unit tests | `pnpm precommit` |
+| CI quality | Full lint/format, workflow/shell lint, types, unit tests with coverage, compilation | `pnpm validate:ci` |
+| CI security | Dependency audit, Semgrep source analysis, full-history secrets | `pnpm validate:security` |
+| Release | PostgreSQL migrations/security/concurrency tests, production configuration/build, Trivy, compiled-image smoke test | `pnpm validate:release` |
+
+`pnpm validate` runs the CI checks locally. `pnpm validate:full` adds release
+validation. Run the relevant gates before delivery; release failures are not
+cleared by passing unit tests. `pnpm format` applies formatting deliberately.
+
+### Pre-commit
+
+Husky runs lint-staged with `--hide-all`. Checks read the staged snapshot while
+unstaged and untracked work is temporarily hidden and restored. They do not
+format files, compile the application, start PostgreSQL, build images, query the
+audit registry, or scan all Git history. Unit tests exercise only the application
+layer and do not require Prisma client generation.
+
+The secret check uses one cached, pinned Gitleaks container, so Docker must be
+running. Its image is downloaded on first use. All unit tests run; HTTP and database integration tests
+are reserved for release validation. CI repeats the mandatory checks because Git
+hooks can be bypassed.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on PR updates, pushes to `development`/`main`, and
+merge-queue candidates. Quality and source-security jobs run independently in
+parallel. Superseded runs are cancelled. The quality job caches pnpm dependencies;
+the security job audits the lockfile without installing application dependencies.
+
+External actions use commit SHAs, and scanner/base images use digest references.
+Semgrep uses the managed Node.js pack and a pinned upstream command-injection
+rule. Scanner errors and findings fail the security job. The dependency policy
+blocks high/critical advisories and reports lower severities.
+
+### Release validation
+
+For PRs targeting `main` and `main` merge-queue candidates, CI calls
+`.github/workflows/cd.yml` only after both CI jobs pass. It validates the checked-out
+merge candidate. Ordinary development PRs do not build release containers or run
+PostgreSQL tests.
+
+Release validation reuses production Compose with an isolated override, temporary
+PostgreSQL storage, random localhost ports, and test-only configuration. Migration
+and service tests run first. Images are built once and scanned with Trivy before
+startup. Both runtime and migration images must pass; high/critical findings,
+including unfixed findings, block progression. No image-vulnerability waivers are
+configured. Any exception requires a scoped justification, approval, and expiry.
+
+Smoke tests exercise the compiled image's health, docs, search validation, account
+creation, publication, and purchase flow. Only after success are those same images
+exported with metadata, revision, and SHA-256 checksums. GitHub retains release
+artifacts for seven days. Test resources are removed on exit. Validation currently
+covers Linux/amd64; another deployment architecture requires its own validation.
+
+After downloading and extracting a successful release artifact:
 
 ```bash
-pnpm db:generate
+sha256sum --check SHA256SUMS
+docker image load --input images.tar.gz
 ```
 
-A geração do cliente não altera o banco. Para um banco local descartável,
-`pnpm exec prisma migrate reset --force` **apaga os dados** e aplica todas as
-migrações; use somente com uma `DATABASE_URL` local apropriada. Para o banco
-no Compose, execute `docker compose run --rm --build migrate pnpm exec prisma migrate reset --force`
-com o serviço `db` iniciado. Depois, regenere o cliente no host.
+Local release validation exports archives only when `RELEASE_DIR` is set.
+Registry publishing and production deployment remain deferred until a target is
+chosen; migration recovery, host verification, health checks, and rollback must
+be defined for that target. No live Gemini calls are made during validation.
 
-A migração `20261128120000_align_user_domain` adiciona as credenciais de Buyer,
-o saldo de Seller e torna obrigatórias as credenciais de ambos. Caso seja usada
-em um banco com dados, ela interrompe sem apagar registros se faltarem credenciais.
-Nesse cenário, antes de aplicá-la, crie as colunas opcionais `Buyer.email` e
-`Buyer.password_hash` e preencha emails únicos e hashes Argon2id reais em ambos
-os modelos. Não use emails fictícios nem senhas compartilhadas para migrar contas.
+### Merge enforcement
 
-## Testes
+Workflow files alone do not protect a branch. The proposed initial policy in
+`.github/main-protection.json` requires `quality`, `security`, and
+`release / release-validation` on `main`, with an up-to-date branch and enforcement
+for administrators. Publish the workflows, confirm the check names in GitHub, and
+apply the reviewed policy. Do not replace a stronger existing policy with this
+initial template.
 
-`pnpm test`, `pnpm check` e `pnpm build` executam os gates locais.
-Os testes PostgreSQL são opcionais na suíte padrão. Para executá-los, forneça
-`TEST_DATABASE_URL` apontando para um banco de teste e rode `pnpm test:integration`.
-A conta precisa poder criar schemas. Os testes criam um schema temporário exclusivo,
-aplicam as migrações com registros legados e exercitam a API real. Ao final, removem
-apenas esse schema. Nenhuma chamada ao Gemini é feita.
+For an independently managed test database, set `TEST_DATABASE_URL` and run
+`pnpm test:integration`. This command fails if no database is provided. Tests use
+a private temporary schema; application databases and real environment files are
+not used by release validation.
+
+## Test suites and coverage
+
+- `tests/unit`: application domain rules, services, in-memory repositories and
+  pure search. Dependencies outside the application are replaced by test doubles;
+  these tests import no HTTP or Prisma infrastructure and need no generated client,
+  HTTP listener or PostgreSQL.
+- `tests/integration/http`: controllers, presenters, middleware, configuration,
+  real Express routing, documentation, health and AI response handling.
+- `tests/integration/prisma`: Prisma mappers, repository errors and transaction
+  adapters, including tests that substitute the database client with test doubles.
+- `tests/integration/product-search.repositories.spec.ts`: search behavior shared
+  by the in-memory and Prisma adapters, with a simulated Prisma client.
+- `tests/integration/product.spec.ts`: real HTTP, Prisma, PostgreSQL, migrations,
+  rollback, retry exhaustion, concurrent purchases and deposits.
+- `tests/fixtures`: reusable sample data. The search catalog deliberately includes
+  competing products and accessories so ranking assertions test realistic choices.
+- `scripts/smoke-production.mjs`: essential purchase flow against the compiled image.
+
+`pnpm test:coverage:unit` requires 100% statements, branches, functions and lines
+per file in `src/application`. CI runs this gate. With an explicitly disposable
+`TEST_DATABASE_URL`, `pnpm test:coverage` runs both suites and requires the same
+coverage per file across backend source; release validation runs this combined gate
+before building images. JSON and browsable HTML reports are written to `coverage/`.
+The generated Prisma client, process entry point (`src/server.ts`) and environment
+client bootstrap (`src/infra/prisma/client.ts`) are excluded. The production smoke
+test validates startup separately. Missing database configuration fails the full
+coverage command instead of skipping database tests.
+
+See [the test matrix](tests/README.md) for business scenarios and remaining product
+requirements. Coverage measures executed code; it does not establish completeness
+of future requirements or real model accuracy.

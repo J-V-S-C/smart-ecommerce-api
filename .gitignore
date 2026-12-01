@@ -7,3 +7,9 @@ node_modules/
 coverage/
 *.log
 *.tsbuildinfo
+
+.husky/_/
+.vitest/
+release/
+
+.cache/

@@ -4,13 +4,19 @@ import type { Prisma } from '@/generated/prisma/client';
 export const sellerInclude = { products: { select: { id: true } } } satisfies Prisma.SellerInclude;
 type SellerRow = Prisma.SellerGetPayload<{ include: typeof sellerInclude }>;
 
-export class PrismaSellerMapper {
-  static toDomain(row: SellerRow): Seller {
-    return Seller.restore(row.id, row.name, row.email, row.passwordHash,
-      row.balance, row.products.map((product) => product.id));
-  }
+export const PrismaSellerMapper = {
+  toDomain(row: SellerRow): Seller {
+    return Seller.restore(
+      row.id,
+      row.name,
+      row.email,
+      row.passwordHash,
+      row.balance,
+      row.products.map((product) => product.id),
+    );
+  },
 
-  static toPrisma(seller: Seller): Prisma.SellerCreateInput {
+  toPrisma(seller: Seller): Prisma.SellerCreateInput {
     return {
       id: seller.id,
       name: seller.name,
@@ -19,5 +25,5 @@ export class PrismaSellerMapper {
       balance: seller.balance,
       products: { connect: seller.productIds.map((id) => ({ id })) },
     };
-  }
-}
+  },
+};

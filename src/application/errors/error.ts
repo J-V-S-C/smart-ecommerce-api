@@ -22,10 +22,7 @@ export class ValidationError extends AppError {
 
 export class UnauthorizedError extends AppError {
   constructor(message?: string) {
-    super(
-      'UNAUTHORIZED',
-      message ?? 'You are not authorized to perform this action.',
-    );
+    super('UNAUTHORIZED', message ?? 'You are not authorized to perform this action.');
   }
 }
 

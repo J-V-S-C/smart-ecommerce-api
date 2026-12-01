@@ -1,6 +1,6 @@
-import { ValidationError } from '@/application/errors/error';
-import { comparePasswords, hashPassword } from '@/application/domain/auth';
 import { v4 as uuidv4 } from 'uuid';
+import { comparePasswords, hashPassword } from '@/application/domain/auth';
+import { InsufficientBalanceError, ValidationError } from '@/application/errors/error';
 import { validateRequiredText } from '@/application/helpers/validation';
 import { MAX_MONEY_CENTS } from '@/application/moneyMaxLimit';
 
@@ -13,24 +13,18 @@ export abstract class User {
     protected _balance: number = 0,
   ) {
     validateRequiredText(id, 'User id');
-    validateRequiredText(_name, 'Name');
     validateRequiredText(_passwordHash, 'Password hash');
     if (!Number.isSafeInteger(_balance) || _balance < 0 || _balance > MAX_MONEY_CENTS) {
       throw new ValidationError(
         'Balance must be nonnegative integer cents within the supported range.',
       );
     }
-    this._name = _name.trim();
+    this._name = validateRequiredText(_name, 'Name');
     this._email = User.normalizeEmail(_email);
   }
 
   get name(): string {
     return this._name;
-  }
-
-  rename(name: string): void {
-    validateRequiredText(name, 'Name');
-    this._name = name.trim();
   }
 
   get balance(): number {
@@ -45,6 +39,10 @@ export abstract class User {
     return this._passwordHash;
   }
 
+  rename(name: string): void {
+    this._name = validateRequiredText(name, 'Name');
+  }
+
   verifyPassword(password: string): Promise<boolean> {
     return comparePasswords(this._passwordHash, password);
   }
@@ -53,10 +51,7 @@ export abstract class User {
     this._email = User.normalizeEmail(email);
   }
 
-  async changePassword(
-    oldPassword: string,
-    newPassword: string,
-  ): Promise<void> {
+  async changePassword(oldPassword: string, newPassword: string): Promise<void> {
     if (!(await this.verifyPassword(oldPassword))) {
       throw new ValidationError('Invalid credentials.');
     }
@@ -77,8 +72,30 @@ export abstract class User {
     };
   }
 
+  decreaseBalance(amount: number) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new ValidationError('Amount must be a positive safe integer.');
+    }
+
+    if (amount > this.balance) {
+      throw new InsufficientBalanceError();
+    }
+
+    this._balance -= amount;
+  }
+
+  increaseBalance(amount: number) {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new ValidationError('Invalid amount. The value must be a positive integer.');
+    }
+    const balance = this._balance + amount;
+    if (!Number.isSafeInteger(balance) || balance > MAX_MONEY_CENTS) {
+      throw new ValidationError('Balance exceeds the supported range in cents.');
+    }
+    this._balance = balance;
+  }
+
   private static normalizeEmail(email: string): string {
-    validateRequiredText(email, 'Email');
-    return email.trim().toLowerCase();
+    return validateRequiredText(email, 'Email').toLowerCase();
   }
 }

@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
-import { ValidationError } from '../errors/error';
 import { validateRequiredText } from '@/application/helpers/validation';
 import { MAX_MONEY_CENTS } from '@/application/moneyMaxLimit';
+import { ValidationError } from '../errors/error';
 
 export type ProductProps = {
   name: string;
@@ -112,8 +112,16 @@ export class Product {
     sellerId: string,
   ): Product {
     return new Product(
-      id, name, description, category, price, isPublished,
-      imageURLs, brand, stockQuantity, sellerId,
+      id,
+      name,
+      description,
+      category,
+      price,
+      isPublished,
+      imageURLs,
+      brand,
+      stockQuantity,
+      sellerId,
     );
   }
 
@@ -177,5 +185,4 @@ export class Product {
       throw new ValidationError('Stock quantity must be a nonnegative safe integer.');
     }
   }
-
 }

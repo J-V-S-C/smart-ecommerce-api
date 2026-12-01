@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
+import { describe, expect, it, vi } from 'vitest';
 import { Order } from '@/application/domain/order';
 import { InsufficientBalanceError } from '@/application/errors/error';
 import { InMemoryOrderRepository } from '@/application/repositories/in-memory/in-memory.order.repository';
 import { OrderService } from '@/application/services/order.service';
-import { errorHandler } from '@/infra/http/middlewares/error-handler';
 import { OrderController } from '@/infra/http/controllers/order.controller';
+import { errorHandler } from '@/infra/http/middlewares/error-handler';
 
 function response() {
   const result = { statusCode: 200, body: undefined as unknown };

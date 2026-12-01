@@ -2,7 +2,7 @@ name: ecommerce_stack
 
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -34,13 +34,13 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL}
       GEMINI_API_KEY: ${GEMINI_API_KEY}
-      PORT: ${PORT:?Defina PORT no .env}
+      PORT: ${PORT:?Set PORT in .env}
       NODE_ENV: production
     depends_on:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "127.0.0.1:${PORT:?Defina PORT no .env}:${PORT:?Defina PORT no .env}"
+      - "127.0.0.1:${PORT:?Set PORT in .env}:${PORT:?Set PORT in .env}"
     restart: unless-stopped
 
 volumes:

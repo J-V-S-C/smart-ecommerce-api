@@ -9,9 +9,9 @@ const ids = {
 
 const productInput = {
   sellerId: ids.seller,
-  name: 'Notebook Aurora 14',
-  description: 'Notebook com 16 GB de RAM e SSD de 512 GB.',
-  category: 'Notebooks',
+  name: 'Aurora Laptop 14',
+  description: 'Laptop with 16 GB RAM and a 512 GB SSD.',
+  category: 'Laptops',
   price: 349990,
   stockQuantity: 10,
   brand: 'Aurora',
@@ -20,12 +20,12 @@ const productInput = {
 const buyerInput = {
   name: 'Marina Silva',
   email: 'marina@example.com',
-  password: 'senha-ficticia-123',
+  password: 'example-password-123',
 };
 const sellerInput = {
-  name: 'Loja Aurora',
-  email: 'loja@example.com',
-  password: 'senha-ficticia-123',
+  name: 'Aurora Store',
+  email: 'store@example.com',
+  password: 'example-password-123',
 };
 const orderInput = {
   buyer_id: ids.buyer,
@@ -37,7 +37,7 @@ const uuid = { type: 'string', format: 'uuid' };
 const money = {
   type: 'integer',
   maximum: MAX_MONEY_CENTS,
-  description: 'Valor em centavos inteiros: 1000 representa 10,00.',
+  description: 'Amount in integer cents: 1000 represents 10.00.',
 };
 const productProperties = {
   name: { type: 'string', minLength: 1 },
@@ -49,13 +49,12 @@ const productProperties = {
     minimum: 0,
     maximum: 2_147_483_647,
     default: 0,
-    description: 'Quantidade de unidades disponíveis do produto.',
+    description: 'Number of available product units.',
   },
   isPublished: {
     type: 'boolean',
     default: false,
-    description:
-      'Criação sempre inicia como false. Altere via PATCH ou pelas rotas publish/unpublish.',
+    description: 'Products are created as drafts. Publish or unpublish using PATCH.',
   },
   imageURLs: {
     type: 'array',
@@ -84,7 +83,7 @@ const sellerProperties = {
     type: 'array',
     items: uuid,
     default: [],
-    description: 'IDs dos produtos pertencentes ao vendedor; somente leitura.',
+    description: 'IDs of products owned by the seller; read-only.',
   },
 };
 const orderProperties = {
@@ -102,23 +101,35 @@ const body = (name: string, example: unknown) => ({
   content: json(ref(name), example),
 });
 const validation = {
-  description: 'Parâmetro ou corpo inválido.',
-  content: json(ref('ValidationError')),
+  description: 'Invalid parameter or request body.',
+  content: json({
+    oneOf: [
+      ref('ValidationError'),
+      {
+        type: 'object',
+        required: ['code', 'message'],
+        properties: {
+          code: { type: 'string', enum: ['VALIDATION_ERROR'] },
+          message: { type: 'string' },
+        },
+      },
+    ],
+  }),
 };
 const notFound = {
-  description: 'Registro não encontrado.',
+  description: 'Record not found.',
   content: {
     'text/plain': { schema: { type: 'string' }, example: 'Not Found' },
   },
 };
-const insufficientBalance = {
-  description: 'Saldo insuficiente para concluir a compra.',
+const conflict = {
+  description: 'Conflicting data, concurrent transaction, or insufficient purchase balance.',
   content: json(
     {
       type: 'object',
       required: ['code', 'message'],
       properties: {
-        code: { type: 'string', enum: ['INSUFFICIENT_BALANCE_ERROR'] },
+        code: { type: 'string', enum: ['CONFLICT', 'INSUFFICIENT_BALANCE_ERROR'] },
         message: { type: 'string' },
       },
     },
@@ -129,8 +140,7 @@ const insufficientBalance = {
   ),
 };
 const internalError = {
-  description:
-    'Falha interna. A aplicação ainda usa o tratamento padrão de erros do Express.',
+  description: 'Internal server error.',
 };
 
 function crud(
@@ -144,7 +154,7 @@ function crud(
   mutable = true,
 ) {
   const record = {
-    description: 'Registro encontrado ou atualizado.',
+    description: 'Record retrieved or updated.',
     content: json(ref(name), output),
   };
   const parameters = [
@@ -154,17 +164,17 @@ function crud(
       required: true,
       schema: uuid,
       example: id,
-      description: 'Substitua pelo ID retornado na criação.',
+      description: 'Use the ID returned when creating the record.',
     },
   ];
   return {
     [path]: {
       get: {
         tags: [tag],
-        summary: `Listar ${tag.toLowerCase()}`,
+        summary: `List ${tag.toLowerCase()}`,
         responses: {
           200: {
-            description: 'Lista de registros (pode estar vazia).',
+            description: 'Records, or an empty array when no records exist.',
             content: json({ type: 'array', items: ref(name) }, [output]),
           },
           500: internalError,
@@ -172,15 +182,15 @@ function crud(
       },
       post: {
         tags: [tag],
-        summary: `Criar ${name}`,
+        summary: `Create ${name}`,
         requestBody: body(`${name}Input`, input),
         responses: {
           201: {
-            description: 'ID gerado pelo servidor.',
+            description: 'Server-generated ID.',
             content: json(ref('Created'), { id }),
           },
           400: validation,
-          ...(name === 'Order' ? { 409: insufficientBalance } : {}),
+          409: conflict,
           500: internalError,
         },
       },
@@ -189,7 +199,7 @@ function crud(
       parameters,
       get: {
         tags: [tag],
-        summary: `Consultar ${name}`,
+        summary: `Get ${name}`,
         responses: {
           200: record,
           400: validation,
@@ -201,25 +211,27 @@ function crud(
         ? {
             patch: {
               tags: [tag],
-              summary: `Atualizar ${name}`,
-              description: 'Envie pelo menos um dos campos editáveis deste recurso.',
+              summary: `Update ${name}`,
+              description: 'Provide at least one editable field.',
               requestBody: body(`${name}Update`, update),
               responses: {
                 200: record,
                 400: validation,
                 404: notFound,
+                409: conflict,
                 500: internalError,
               },
             },
             delete: {
               tags: [tag],
-              summary: `Excluir ${name}`,
+              summary: `Delete ${name}`,
               responses: {
                 204: {
-                  description: 'Registro excluído, sem corpo de resposta.',
+                  description: 'Record deleted; no response body.',
                 },
                 400: validation,
                 404: notFound,
+                409: conflict,
                 500: internalError,
               },
             },
@@ -239,9 +251,7 @@ function schemas(
 ) {
   return {
     [`${name}Input`]: { type: 'object', properties, required, example },
-    ...(mutable
-      ? { [`${name}Update`]: { type: 'object', properties, minProperties: 1 } }
-      : {}),
+    ...(mutable ? { [`${name}Update`]: { type: 'object', properties, minProperties: 1 } } : {}),
     [name]: {
       type: 'object',
       properties: { id: uuid, ...responseProperties },
@@ -256,17 +266,15 @@ export const openApiDocument = {
     title: 'Commerce Copilot API',
     version: '1.0.0',
     description:
-      'API atual de produtos, compradores, vendedores, pedidos e busca por IA. Use Try it out para chamar a API real. Os exemplos são fictícios e não inserem dados automaticamente. Crie produto, comprador e vendedor primeiro e copie os IDs retornados para criar pedidos ou associar produtos a vendedores. Ainda não há autenticação. Conflitos de banco atualmente retornam 500 pelo Express.',
+      'Product, buyer, seller, order, and AI catalog search API. Create a seller before creating products and use the returned IDs for orders. Examples use fictional data.',
   },
-  servers: [{ url: '/', description: 'Mesmo servidor da interface' }],
-  tags: ['Produtos', 'Compradores', 'Vendedores', 'Pedidos', 'IA', 'Saúde'].map(
-    (name) => ({ name }),
-  ),
+  servers: [{ url: '/', description: 'Same server as the documentation UI' }],
+  tags: ['Products', 'Buyers', 'Sellers', 'Orders', 'AI', 'Health'].map((name) => ({ name })),
   paths: {
     ...crud(
       '/products',
       'Product',
-      'Produtos',
+      'Products',
       ids.product,
       productInput,
       { id: ids.product, ...productInput, isPublished: false },
@@ -275,16 +283,16 @@ export const openApiDocument = {
     ...crud(
       '/buyers',
       'Buyer',
-      'Compradores',
+      'Buyers',
       ids.buyer,
       buyerInput,
       { id: ids.buyer, name: buyerInput.name, balance: 0 },
-      { name: 'Marina Silva Atualizada' },
+      { name: 'Marina Smith' },
     ),
     ...crud(
       '/sellers',
       'Seller',
-      'Vendedores',
+      'Sellers',
       ids.seller,
       sellerInput,
       {
@@ -293,12 +301,12 @@ export const openApiDocument = {
         email: sellerInput.email,
         product_ids: [],
       },
-      { name: 'Loja Aurora Oficial' },
+      { name: 'Aurora Official Store' },
     ),
     ...crud(
       '/orders',
       'Order',
-      'Pedidos',
+      'Orders',
       ids.order,
       orderInput,
       { id: ids.order, ...orderInput },
@@ -307,36 +315,65 @@ export const openApiDocument = {
     ),
     '/products/search': {
       get: {
-        tags: ['Produtos'],
-        summary: 'Buscar produtos por nome ou categoria',
+        tags: ['Products'],
+        summary: 'Search products by relevance',
         description:
-          'Ignora acentos e maiúsculas. Sem limit, retorna todos os resultados. Somente produtos publicados aparecem na busca, inclusive na busca por IA.',
+          'Search published products with separate name, brand, description, and category constraints. Each supplied constraint must match its own field. Brand uses complete words; name, description, and category also support prefixes of at least 3 characters. Query provides optional broad text matching. Weights are name 8, brand 4, category 3, and description 1; prefixes receive half weight. English connecting words are ignored. Relevance always ranks first; optional price or name sorting applies to equally relevant results. Limits apply after filtering and ranking.',
         parameters: [
           {
-            name: 'name',
+            name: 'query',
             in: 'query',
+            description:
+              'Search terms across product name, brand, category, and description. Partial matches are included.',
             schema: { type: 'string' },
             example: 'notebook',
           },
           {
+            name: 'name',
+            in: 'query',
+            description:
+              'Required product name or type; all meaningful terms must match the name field.',
+            schema: { type: 'string' },
+            example: 'mouse',
+          },
+          {
+            name: 'brand',
+            in: 'query',
+            description: 'Required complete brand words, matched only in the brand field.',
+            schema: { type: 'string' },
+            example: 'Logitech',
+          },
+          {
+            name: 'description',
+            in: 'query',
+            description:
+              'Required features; all meaningful terms must match the description field.',
+            schema: { type: 'string' },
+            example: 'wireless',
+          },
+          {
             name: 'category',
             in: 'query',
+            description:
+              'Required category filter: every meaningful term must match a category word or prefix.',
             schema: { type: 'string' },
-            example: 'Notebooks',
+            example: 'Laptops',
           },
           {
             name: 'sortBy',
             in: 'query',
+            description:
+              'Optional ordering among equally relevant products. Relevance always ranks first.',
             schema: {
               type: 'string',
               enum: ['name', 'price'],
-              default: 'name',
             },
           },
           {
             name: 'sortOrder',
             in: 'query',
-            schema: { type: 'string', enum: ['asc', 'desc'], default: 'asc' },
+            description: 'Defaults to asc for the requested secondary name or price ordering.',
+            schema: { type: 'string', enum: ['asc', 'desc'] },
           },
           {
             name: 'limit',
@@ -347,7 +384,7 @@ export const openApiDocument = {
         ],
         responses: {
           200: {
-            description: 'Produtos encontrados.',
+            description: 'Products found.',
             content: json({ type: 'array', items: ref('Product') }),
           },
           400: validation,
@@ -360,11 +397,10 @@ export const openApiDocument = {
         `/products/{id}/${action}`,
         {
           patch: {
-            tags: ['Produtos'],
-            summary:
-              action === 'publish' ? 'Publicar produto' : 'Despublicar produto',
+            tags: ['Products'],
+            summary: action === 'publish' ? 'Publish product' : 'Unpublish product',
             description:
-              'Altera e persiste a publicação do produto. Produtos despublicados ficam fora das buscas, mas continuam acessíveis no CRUD.',
+              'Update product publication. Drafts are excluded from search and remain available through administrative reads.',
             parameters: [
               {
                 name: 'id',
@@ -376,7 +412,7 @@ export const openApiDocument = {
             ],
             responses: {
               200: {
-                description: 'Produto atualizado.',
+                description: 'Product updated.',
                 content: json(ref('Product')),
               },
               400: validation,
@@ -389,10 +425,10 @@ export const openApiDocument = {
     ),
     '/ai': {
       post: {
-        tags: ['IA'],
-        summary: 'Buscar produtos usando linguagem natural',
+        tags: ['AI'],
+        summary: 'Search products using natural language',
         description:
-          'Requer GEMINI_API_KEY válida no servidor e acesso ao Gemini. O conteúdo depende do catálogo existente.',
+          'Uses Gemini to generate English catalog search terms. Requires GEMINI_API_KEY.',
         requestBody: {
           required: true,
           content: json(
@@ -402,15 +438,13 @@ export const openApiDocument = {
               properties: { input: { type: 'string', minLength: 1 } },
             },
             {
-              input:
-                'Mostre os 3 notebooks mais baratos da categoria Notebooks',
+              input: 'Show the 3 cheapest laptops in the Laptops category',
             },
           ),
         },
         responses: {
           200: {
-            description:
-              'Produtos encontrados (array vazio quando não há resultados).',
+            description: 'Products found, or an empty array when nothing matches.',
             content: json(
               {
                 type: 'array',
@@ -423,7 +457,7 @@ export const openApiDocument = {
                   },
                 },
               },
-              [{ name: 'Notebook Aurora 14', price: '$ 3499.90' }],
+              [{ name: 'Aurora Laptop 14', price: '$ 3499.90' }],
             ),
           },
           400: validation,
@@ -433,11 +467,11 @@ export const openApiDocument = {
     },
     '/health': {
       get: {
-        tags: ['Saúde'],
-        summary: 'Verificar conexão com PostgreSQL',
+        tags: ['Health'],
+        summary: 'Check PostgreSQL connectivity',
         responses: {
           200: {
-            description: 'Banco disponível.',
+            description: 'Database available.',
             content: json(
               {
                 type: 'object',
@@ -448,7 +482,7 @@ export const openApiDocument = {
             ),
           },
           503: {
-            description: 'Banco indisponível.',
+            description: 'Database unavailable.',
             content: json(
               {
                 type: 'object',
@@ -483,32 +517,42 @@ export const openApiDocument = {
         minProperties: 1,
         additionalProperties: false,
       },
-      ...schemas(
-        'Seller',
-        sellerProperties,
-        ['name', 'email', 'password'],
-        sellerInput,
-        {
-          name: sellerProperties.name,
-          email: { type: 'string', format: 'email' },
-          product_ids: sellerProperties.product_ids,
-        },
-      ),
+      ...schemas('Seller', sellerProperties, ['name', 'email', 'password'], sellerInput, {
+        name: sellerProperties.name,
+        email: { type: 'string', format: 'email' },
+        product_ids: sellerProperties.product_ids,
+      }),
       ProductUpdate: {
-        type: 'object', properties: productUpdateProperties,
-        minProperties: 1, additionalProperties: false,
+        type: 'object',
+        properties: productUpdateProperties,
+        minProperties: 1,
+        additionalProperties: false,
       },
       SellerInput: {
-        type: 'object', required: ['name', 'email', 'password'], example: sellerInput,
-        properties: { name: sellerProperties.name, email: sellerProperties.email, password: sellerProperties.password },
+        type: 'object',
+        required: ['name', 'email', 'password'],
+        example: sellerInput,
+        properties: {
+          name: sellerProperties.name,
+          email: sellerProperties.email,
+          password: sellerProperties.password,
+        },
         additionalProperties: false,
       },
       SellerUpdate: {
-        type: 'object', minProperties: 1, additionalProperties: false,
+        type: 'object',
+        minProperties: 1,
+        additionalProperties: false,
         properties: {
-          name: sellerProperties.name, email: sellerProperties.email,
+          name: sellerProperties.name,
+          email: sellerProperties.email,
           password: sellerProperties.password,
-          oldPassword: { type: 'string', minLength: 1, writeOnly: true, description: 'Obrigatória ao informar password; deve corresponder à senha atual.' },
+          oldPassword: {
+            type: 'string',
+            minLength: 1,
+            writeOnly: true,
+            description: 'Required when changing password; must match the current password.',
+          },
         },
       },
       ...schemas(

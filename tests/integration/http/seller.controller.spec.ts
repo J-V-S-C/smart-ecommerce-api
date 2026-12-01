@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type { Request, Response } from 'express';
+import { describe, expect, it } from 'vitest';
 import { InMemorySellerRepository } from '@/application/repositories/in-memory/in-memory.seller.repository';
 import { SellerService } from '@/application/services/seller.service';
 import { SellerController } from '@/infra/http/controllers/seller.controller';
@@ -29,9 +29,7 @@ function request(body: unknown = {}, id?: string): Request {
 
 describe('SellerController', () => {
   it('validates credentials and never returns the password hash', async () => {
-    const controller = new SellerController(
-      new SellerService(new InMemorySellerRepository()),
-    );
+    const controller = new SellerController(new SellerService(new InMemorySellerRepository()));
     const invalid = response();
     await controller.createSeller(
       request({ name: 'Store', email: 'bad', password: 'short' }),
@@ -61,7 +59,10 @@ describe('SellerController', () => {
     });
 
     const missingCurrentPassword = response();
-    await controller.updateSeller(request({ password: 'replacement-password' }, id), missingCurrentPassword.res);
+    await controller.updateSeller(
+      request({ password: 'replacement-password' }, id),
+      missingCurrentPassword.res,
+    );
     expect(missingCurrentPassword.result.statusCode).toBe(400);
 
     const updated = response();

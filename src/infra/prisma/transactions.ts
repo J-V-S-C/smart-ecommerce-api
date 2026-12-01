@@ -4,9 +4,9 @@ import type {
 } from '@/application/ITransactions';
 import { Prisma, type PrismaClient } from '@/generated/prisma/client';
 import { PrismaBuyerRepository } from './repositories/buyer.repository';
-import { PrismaSellerRepository } from './repositories/seller.repository';
-import { PrismaProductRepository } from './repositories/product.repository';
 import { PrismaOrderRepository } from './repositories/order.repository';
+import { PrismaProductRepository } from './repositories/product.repository';
+import { PrismaSellerRepository } from './repositories/seller.repository';
 
 export class PrismaPurchaseTransaction implements IPurchaseTransaction {
   constructor(private readonly prisma: PrismaClient) {}
@@ -33,8 +33,7 @@ export class PrismaPurchaseTransaction implements IPurchaseTransaction {
         );
       } catch (error) {
         const isConflict =
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === 'P2034';
+          error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034';
 
         if (!isConflict || attempt === maxAttempts) {
           throw error;
