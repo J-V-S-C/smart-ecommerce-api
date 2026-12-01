@@ -6,8 +6,13 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '@/application/domain/auth';
+import { MAX_MONEY_CENTS } from '@/application/moneyMaxLimit';
+import { BuyerService } from '@/application/services/buyer.service';
 import { PrismaClient } from '@/generated/prisma/client';
 import { createApp } from '@/infra/composition/create-app';
+import { PrismaBuyerRepository } from '@/infra/prisma/repositories/buyer.repository';
+import { PrismaSellerRepository } from '@/infra/prisma/repositories/seller.repository';
+import { PrismaPurchaseTransaction } from '@/infra/prisma/transactions';
 
 // Only an explicitly supplied test database is used, in a private temporary schema.
 const connectionString = process.env.TEST_DATABASE_URL;
@@ -393,6 +398,229 @@ describe.skipIf(!connectionString)('PostgreSQL migrations and product API', () =
     });
     expect((await prisma.seller.findUniqueOrThrow({ where: { id } })).passwordHash).not.toBe(
       stored.passwordHash,
+    );
+  });
+
+  it.each(['/buyers', '/sellers', '/products', '/orders'])(
+    'validates invalid and absent IDs over HTTP for %s',
+    async (path) => {
+      expect((await request(`${path}/not-a-uuid`)).status).toBe(400);
+      expect((await request(`${path}/${randomUUID()}`)).status).toBe(404);
+      expect((await request(path)).status).toBe(200);
+    },
+  );
+
+  it('persists buyer profiles and rejects public balance/password changes', async () => {
+    const created = await request('/buyers', 'POST', {
+      name: 'New buyer',
+      email: `buyer-${randomUUID()}@example.com`,
+      password: 'password1',
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    const row = await prisma.buyer.findUniqueOrThrow({ where: { id } });
+    expect(row.passwordHash).toContain('$argon2id$');
+    expect(row.balance).toBe(0);
+    for (const body of [
+      {},
+      { balance: 1000 },
+      { password: 'new-password' },
+      { name: ' ' },
+      { email: 'bad' },
+    ]) {
+      expect((await request(`/buyers/${id}`, 'PATCH', body)).status).toBe(400);
+    }
+    const updated = await request(`/buyers/${id}`, 'PATCH', {
+      name: ' Updated buyer ',
+      email: `new-${id}@example.com`,
+    });
+    expect(updated.status).toBe(200);
+    expect((await request(`/buyers/${id}`)).status).toBe(200);
+    const profile = await updated.json();
+    expect(profile.name).toBe('Updated buyer');
+    expect(profile.passwordHash).toBeUndefined();
+    expect(profile.password).toBeUndefined();
+    expect((await request(`/buyers/${id}`, 'DELETE')).status).toBe(204);
+    expect((await request(`/buyers/${id}`, 'DELETE')).status).toBe(404);
+    expect((await request(`/buyers/${id}`, 'PATCH', { name: 'Missing' })).status).toBe(404);
+  });
+
+  it('updates seller credentials only with the correct current password', async () => {
+    const created = await request('/sellers', 'POST', {
+      name: 'Temporary store',
+      email: `store-${randomUUID()}@example.com`,
+      password: 'password1',
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    const original = await prisma.seller.findUniqueOrThrow({ where: { id } });
+    for (const body of [
+      {},
+      { oldPassword: 'password1' },
+      { password: 'password2' },
+      { password: 'password2', oldPassword: 'wrong' },
+      { product_ids: [] },
+    ]) {
+      expect((await request(`/sellers/${id}`, 'PATCH', body)).status).toBe(400);
+    }
+    expect((await prisma.seller.findUniqueOrThrow({ where: { id } })).passwordHash).toBe(
+      original.passwordHash,
+    );
+    const updated = await request(`/sellers/${id}`, 'PATCH', {
+      name: 'New store',
+      password: 'password2',
+      oldPassword: 'password1',
+    });
+    expect(updated.status).toBe(200);
+    expect((await updated.json()).passwordHash).toBeUndefined();
+    expect((await prisma.seller.findUniqueOrThrow({ where: { id } })).passwordHash).not.toBe(
+      original.passwordHash,
+    );
+    expect((await request(`/sellers/${id}`, 'DELETE')).status).toBe(204);
+    expect((await request(`/sellers/${id}`, 'DELETE')).status).toBe(404);
+  });
+
+  it('keeps drafts out of search, rejects empty patches and deletes unreferenced products', async () => {
+    const name = `Lifecycle-${randomUUID()}`;
+    const id = await publishedProduct(name, 1);
+    const visible = await request(`/products/search?name=${encodeURIComponent(name)}`);
+    expect((await visible.json()).map((product: { id: string }) => product.id)).toEqual([id]);
+    expect((await request(`/products/${id}`, 'PATCH', {})).status).toBe(400);
+    expect((await request(`/products/${id}`, 'PATCH', { sellerId: randomUUID() })).status).toBe(
+      400,
+    );
+    expect((await request(`/products/${id}/unpublish`, 'PATCH')).status).toBe(200);
+    const found = await request(`/products/search?name=${encodeURIComponent(name)}`);
+    expect(await found.json()).toEqual([]);
+    expect((await request(`/products/${id}`, 'DELETE')).status).toBe(204);
+    expect((await request(`/products/${id}`, 'DELETE')).status).toBe(404);
+    expect((await request(`/products/${id}/publish`, 'PATCH')).status).toBe(404);
+    for (const method of ['PATCH', 'DELETE'])
+      expect(
+        (
+          await request(
+            '/products/invalid',
+            method,
+            method === 'PATCH' ? { name: 'New' } : undefined,
+          )
+        ).status,
+      ).toBe(400);
+    expect((await request('/products/invalid/publish', 'PATCH')).status).toBe(400);
+    expect((await request('/products/invalid/unpublish', 'PATCH')).status).toBe(400);
+  });
+
+  it('returns safe client errors for malformed JSON, duplicate emails and referenced record deletion', async () => {
+    const malformed = await fetch(`${base}/buyers`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"name":',
+    });
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+    const duplicate = await request('/buyers', 'POST', {
+      name: 'Duplicate',
+      email: 'legacy-buyer@example.com',
+      password: 'password1',
+    });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ code: 'CONFLICT' });
+    for (const path of [
+      `/buyers/${legacyBuyerId}`,
+      `/sellers/${legacySellerId}`,
+      `/products/${legacyProductId}`,
+    ]) {
+      expect((await request(path, 'DELETE')).status).toBe(409);
+    }
+    expect(await prisma.order.findUnique({ where: { id: legacyOrderId } })).not.toBeNull();
+  });
+
+  it('rejects missing, unpublished, out-of-stock and unaffordable purchases without changing state', async () => {
+    const id = await publishedProduct('Rejected purchases', 1, 500);
+    const sellerBefore = await prisma.seller.findUniqueOrThrow({ where: { id: legacySellerId } });
+    await prisma.buyer.update({ where: { id: legacyBuyerId }, data: { balance: 499 } });
+    const count = await prisma.order.count();
+    const order = { buyer_id: legacyBuyerId, seller_id: legacySellerId, product_ids: [id] };
+    expect((await request('/orders', 'POST', order)).status).toBe(409);
+    for (const field of ['buyer_id', 'seller_id'])
+      expect((await request('/orders', 'POST', { ...order, [field]: randomUUID() })).status).toBe(
+        404,
+      );
+    expect(
+      (await request('/orders', 'POST', { ...order, product_ids: [randomUUID()] })).status,
+    ).toBe(404);
+    await prisma.product.update({ where: { id }, data: { isPublished: false } });
+    expect((await request('/orders', 'POST', order)).status).toBe(400);
+    await prisma.product.update({ where: { id }, data: { isPublished: true, stockQuantity: 0 } });
+    expect((await request('/orders', 'POST', order)).status).toBe(400);
+    expect(await prisma.order.count()).toBe(count);
+    expect((await prisma.buyer.findUniqueOrThrow({ where: { id: legacyBuyerId } })).balance).toBe(
+      499,
+    );
+    expect((await prisma.seller.findUniqueOrThrow({ where: { id: legacySellerId } })).balance).toBe(
+      sellerBefore.balance,
+    );
+  });
+
+  it('atomically deposits concurrent amounts and rejects overflow without corrupting persistence', async () => {
+    const created = await request('/buyers', 'POST', {
+      name: 'Depositor',
+      email: `deposit-${randomUUID()}@example.com`,
+      password: 'password1',
+    });
+    const { id } = (await created.json()) as { id: string };
+    const service = new BuyerService(new PrismaBuyerRepository(prisma));
+    await Promise.all([service.deposit(id, 100), service.deposit(id, 200)]);
+    expect((await prisma.buyer.findUniqueOrThrow({ where: { id } })).balance).toBe(300);
+    await prisma.buyer.update({ where: { id }, data: { balance: MAX_MONEY_CENTS } });
+    await expect(service.deposit(id, 1)).rejects.toThrow();
+    expect((await prisma.buyer.findUniqueOrThrow({ where: { id } })).balance).toBe(MAX_MONEY_CENTS);
+    await expect(service.deposit(randomUUID(), 1)).rejects.toThrow('Buyer was not found');
+  });
+
+  it('exhausts three real serialization conflicts and rolls back every attempted write', async () => {
+    const id = await publishedProduct('Serialization exhaustion', 5);
+    const transaction = new PrismaPurchaseTransaction(prisma);
+    let attempts = 0;
+    await expect(
+      transaction.execute(async (repositories) => {
+        attempts++;
+        const product = await repositories.productRepository.findById(id);
+        expect(product?.stockQuantity).toBe(5);
+        // This committed write invalidates the serializable transaction snapshot on every attempt.
+        await prisma.product.update({ where: { id }, data: { brand: `Conflict ${attempts}` } });
+        await repositories.productRepository.update(id, { stockQuantity: 4 });
+      }),
+    ).rejects.toMatchObject({ code: 'P2034' });
+    expect(attempts).toBe(3);
+    const stored = await prisma.product.findUniqueOrThrow({ where: { id } });
+    expect(stored.stockQuantity).toBe(5);
+    expect(stored.brand).toBe('Conflict 3');
+  });
+  it('covers invalid account mutations and missing seller updates at the HTTP boundary', async () => {
+    for (const path of ['/buyers/invalid', '/sellers/invalid']) {
+      expect((await request(path, 'PATCH', { name: 'New' })).status).toBe(400);
+      expect((await request(path, 'DELETE')).status).toBe(400);
+    }
+    expect((await request(`/sellers/${randomUUID()}`, 'PATCH', { name: 'Missing' })).status).toBe(
+      404,
+    );
+    expect(
+      (await request('/buyers', 'POST', { name: 'Buyer', email: 'invalid', password: 'short' }))
+        .status,
+    ).toBe(400);
+  });
+
+  it('persists seller product-set updates without dropping required ownership', async () => {
+    const product = await publishedProduct('Association contract', 1);
+    const repository = new PrismaSellerRepository(prisma);
+    const seller = await repository.findById(legacySellerId);
+    if (!seller) throw new Error('Expected the legacy seller to exist');
+    const updated = await repository.update(legacySellerId, {
+      productIds: seller.productIds.slice(),
+    });
+    expect(updated?.productIds).toContain(product);
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: product } })).sellerId).toBe(
+      legacySellerId,
     );
   });
 });

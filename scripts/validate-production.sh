@@ -24,7 +24,7 @@ docker compose --env-file /dev/null -f compose.yaml config --quiet
 db_address=$("${compose[@]}" port db 5432)
 export TEST_DATABASE_URL="postgresql://postgres:validation-only@${db_address}/ecommerce_validation"
 pnpm db:generate
-pnpm test:integration
+pnpm test:coverage
 
 "${compose[@]}" build
 "${compose[@]}" create

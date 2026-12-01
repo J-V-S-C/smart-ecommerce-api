@@ -102,7 +102,19 @@ const body = (name: string, example: unknown) => ({
 });
 const validation = {
   description: 'Invalid parameter or request body.',
-  content: json(ref('ValidationError')),
+  content: json({
+    oneOf: [
+      ref('ValidationError'),
+      {
+        type: 'object',
+        required: ['code', 'message'],
+        properties: {
+          code: { type: 'string', enum: ['VALIDATION_ERROR'] },
+          message: { type: 'string' },
+        },
+      },
+    ],
+  }),
 };
 const notFound = {
   description: 'Record not found.',
@@ -110,14 +122,14 @@ const notFound = {
     'text/plain': { schema: { type: 'string' }, example: 'Not Found' },
   },
 };
-const insufficientBalance = {
-  description: 'Insufficient balance to complete the purchase.',
+const conflict = {
+  description: 'Conflicting data, concurrent transaction, or insufficient purchase balance.',
   content: json(
     {
       type: 'object',
       required: ['code', 'message'],
       properties: {
-        code: { type: 'string', enum: ['INSUFFICIENT_BALANCE_ERROR'] },
+        code: { type: 'string', enum: ['CONFLICT', 'INSUFFICIENT_BALANCE_ERROR'] },
         message: { type: 'string' },
       },
     },
@@ -178,7 +190,7 @@ function crud(
             content: json(ref('Created'), { id }),
           },
           400: validation,
-          ...(name === 'Order' ? { 409: insufficientBalance } : {}),
+          409: conflict,
           500: internalError,
         },
       },
@@ -206,6 +218,7 @@ function crud(
                 200: record,
                 400: validation,
                 404: notFound,
+                409: conflict,
                 500: internalError,
               },
             },
@@ -218,6 +231,7 @@ function crud(
                 },
                 400: validation,
                 404: notFound,
+                409: conflict,
                 500: internalError,
               },
             },

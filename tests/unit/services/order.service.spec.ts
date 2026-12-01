@@ -118,4 +118,14 @@ describe('OrderService', () => {
     await expect(service.createOrder(input)).rejects.toBe(error);
     await expect(service.listOrders()).resolves.toEqual([]);
   });
+  it.each(['product', 'buyer', 'seller'])(
+    'fails if the %s disappears during a purchase',
+    async (kind) => {
+      if (kind === 'product') vi.spyOn(productRepository, 'update').mockResolvedValueOnce(null);
+      if (kind === 'buyer') vi.spyOn(buyerRepository, 'update').mockResolvedValueOnce(null);
+      if (kind === 'seller') vi.spyOn(sellerRepository, 'update').mockResolvedValueOnce(null);
+      await expect(service.createOrder(input)).rejects.toThrow(NotFoundError);
+      await expect(service.listOrders()).resolves.toEqual([]);
+    },
+  );
 });

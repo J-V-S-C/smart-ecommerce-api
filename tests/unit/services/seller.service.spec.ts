@@ -1,4 +1,3 @@
-import argon2 from 'argon2';
 import { assert, beforeEach, describe, expect, it } from 'vitest';
 import { NotFoundError, ValidationError } from '@/application/errors/error';
 import { InMemorySellerRepository } from '@/application/repositories/in-memory/in-memory.seller.repository';
@@ -26,7 +25,7 @@ describe('SellerService', () => {
     });
     assert(seller);
     expect(seller.passwordHash).not.toBe(input.password);
-    expect(await argon2.verify(seller.passwordHash, input.password)).toBe(true);
+    expect(await seller.verifyPassword(input.password)).toBe(true);
   });
 
   it('finds and lists sellers', async () => {
@@ -64,7 +63,7 @@ describe('SellerService', () => {
     });
     assert(updated);
     expect(updated.passwordHash).not.toBe(originalHash);
-    expect(await argon2.verify(updated.passwordHash, 'new-password')).toBe(true);
+    expect(await updated.verifyPassword('new-password')).toBe(true);
     await expect(service.updateSeller('unknown', { name: 'Missing' })).rejects.toBeInstanceOf(
       NotFoundError,
     );

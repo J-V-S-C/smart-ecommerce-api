@@ -1,5 +1,4 @@
 import { User } from '@/application/domain/user';
-import { InsufficientBalanceError, ValidationError } from '@/application/errors/error';
 
 export class Buyer extends User {
   private constructor(
@@ -19,17 +18,5 @@ export class Buyer extends User {
 
   static restore(id: string, name: string, email: string, passwordHash: string, balance: number) {
     return new Buyer(id, name, email, passwordHash, balance);
-  }
-
-  decreaseBalance(amount: number) {
-    if (!Number.isSafeInteger(amount) || amount <= 0) {
-      throw new ValidationError('Amount must be a positive safe integer.');
-    }
-
-    if (amount > this.balance) {
-      throw new InsufficientBalanceError();
-    }
-
-    this._balance -= amount;
   }
 }

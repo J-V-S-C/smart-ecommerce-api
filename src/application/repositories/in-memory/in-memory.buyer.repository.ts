@@ -34,6 +34,13 @@ export class InMemoryBuyerRepository implements BuyerRepository {
     return this.copy(updated);
   }
 
+  async incrementBalance(id: string, amount: number): Promise<Buyer | null> {
+    const buyer = await this.findById(id);
+    if (!buyer) return null;
+    buyer.increaseBalance(amount);
+    return this.update(id, { balance: buyer.balance });
+  }
+
   async delete(id: string): Promise<boolean> {
     return this.buyers.delete(id);
   }

@@ -37,12 +37,10 @@ const searchFields = Object.keys(fieldWeights) as SearchField[];
 export function filterAndSortProducts(products: Product[], options: ProductSearchQuery): Product[] {
   const searchTerms = terms(options.query ?? '');
   const hasQuery = Boolean(options.query?.trim());
-  const constraints = searchFields
-    .filter((field) => options[field]?.trim())
-    .map((field) => ({
-      field,
-      requiredTerms: terms(options[field] ?? ''),
-    }));
+  const constraints = searchFields.flatMap((field) => {
+    const value = options[field];
+    return value?.trim() ? [{ field, requiredTerms: terms(value) }] : [];
+  });
   const ranked: { product: Product; score: number }[] = [];
 
   for (const product of products) {

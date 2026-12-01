@@ -268,4 +268,12 @@ describe('AIService', () => {
     await expect(service.callAI({ input: 'Find a mouse' })).rejects.toBeInstanceOf(ZodError);
     expect(search).not.toHaveBeenCalled();
   });
+  it('returns an empty result when the validated search has no matching products', async () => {
+    createMock.mockResolvedValueOnce({
+      steps: [
+        { type: 'function_call', name: 'searchProducts', arguments: { name: 'unavailable' } },
+      ],
+    });
+    await expect(service.callAI({ input: 'Find unavailable products' })).resolves.toEqual([]);
+  });
 });

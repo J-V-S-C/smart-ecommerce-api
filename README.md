@@ -191,7 +191,7 @@ Use Node.js 24, pnpm 10.33.0, and Docker with Compose 2.24.4 or newer. Run
 | Stage | Checks | Entry point |
 | --- | --- | --- |
 | Pre-commit | Staged formatting/lint, staged secrets, unit tests | `pnpm precommit` |
-| CI quality | Full lint/format, workflow/shell lint, types, unit tests, compilation | `pnpm validate:ci` |
+| CI quality | Full lint/format, workflow/shell lint, types, unit tests with coverage, compilation | `pnpm validate:ci` |
 | CI security | Dependency audit, Semgrep source analysis, full-history secrets | `pnpm validate:security` |
 | Release | PostgreSQL migrations/security/concurrency tests, production configuration/build, Trivy, compiled-image smoke test | `pnpm validate:release` |
 
@@ -204,11 +204,11 @@ cleared by passing unit tests. `pnpm format` applies formatting deliberately.
 Husky runs lint-staged with `--hide-all`. Checks read the staged snapshot while
 unstaged and untracked work is temporarily hidden and restored. They do not
 format files, compile the application, start PostgreSQL, build images, query the
-audit registry, or scan all Git history. Prisma client generation prepares the
-unit-test imports without connecting to a database.
+audit registry, or scan all Git history. Unit tests exercise only the application
+layer and do not require Prisma client generation.
 
 The secret check uses one cached, pinned Gitleaks container, so Docker must be
-running. Its image is downloaded on first use. All unit tests run; database tests
+running. Its image is downloaded on first use. All unit tests run; HTTP and database integration tests
 are reserved for release validation. CI repeats the mandatory checks because Git
 hooks can be bypassed.
 
@@ -269,3 +269,35 @@ For an independently managed test database, set `TEST_DATABASE_URL` and run
 `pnpm test:integration`. This command fails if no database is provided. Tests use
 a private temporary schema; application databases and real environment files are
 not used by release validation.
+
+## Test suites and coverage
+
+- `tests/unit`: application domain rules, services, in-memory repositories and
+  pure search. Dependencies outside the application are replaced by test doubles;
+  these tests import no HTTP or Prisma infrastructure and need no generated client,
+  HTTP listener or PostgreSQL.
+- `tests/integration/http`: controllers, presenters, middleware, configuration,
+  real Express routing, documentation, health and AI response handling.
+- `tests/integration/prisma`: Prisma mappers, repository errors and transaction
+  adapters, including tests that substitute the database client with test doubles.
+- `tests/integration/product-search.repositories.spec.ts`: search behavior shared
+  by the in-memory and Prisma adapters, with a simulated Prisma client.
+- `tests/integration/product.spec.ts`: real HTTP, Prisma, PostgreSQL, migrations,
+  rollback, retry exhaustion, concurrent purchases and deposits.
+- `tests/fixtures`: reusable sample data. The search catalog deliberately includes
+  competing products and accessories so ranking assertions test realistic choices.
+- `scripts/smoke-production.mjs`: essential purchase flow against the compiled image.
+
+`pnpm test:coverage:unit` requires 100% statements, branches, functions and lines
+per file in `src/application`. CI runs this gate. With an explicitly disposable
+`TEST_DATABASE_URL`, `pnpm test:coverage` runs both suites and requires the same
+coverage per file across backend source; release validation runs this combined gate
+before building images. JSON and browsable HTML reports are written to `coverage/`.
+The generated Prisma client, process entry point (`src/server.ts`) and environment
+client bootstrap (`src/infra/prisma/client.ts`) are excluded. The production smoke
+test validates startup separately. Missing database configuration fails the full
+coverage command instead of skipping database tests.
+
+See [the test matrix](tests/README.md) for business scenarios and remaining product
+requirements. Coverage measures executed code; it does not establish completeness
+of future requirements or real model accuracy.

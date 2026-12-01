@@ -37,6 +37,21 @@ export class PrismaBuyerRepository implements BuyerRepository {
     }
   }
 
+  async incrementBalance(id: string, amount: number): Promise<Buyer | null> {
+    try {
+      const row = await this.prisma.buyer.update({
+        where: { id },
+        data: {
+          balance: { increment: amount },
+        },
+      });
+      return PrismaBuyerMapper.toDomain(row);
+    } catch (error) {
+      if (isMissingRecord(error)) return null;
+      throw error;
+    }
+  }
+
   async delete(id: string): Promise<boolean> {
     return (await this.prisma.buyer.deleteMany({ where: { id } })).count > 0;
   }

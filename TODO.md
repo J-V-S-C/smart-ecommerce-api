@@ -8,11 +8,11 @@
 - [x] Cover current domain/services, transaction dependency, mappers and controllers with unit tests.
 - [x] Complete unit-suite validation after restoring port configuration and running HTTP socket tests in a permitted environment.
 - [x] Verify current-schema PostgreSQL tests for migrations, structured search, transaction rollback, and concurrent purchases against a disposable test database.
-- [ ] Add deterministic PostgreSQL tests for retry exhaustion after repeated serialization conflicts; unit tests already cover simulated retry behavior.
+- [x] Verify retry exhaustion after three real PostgreSQL serialization conflicts; every failed transaction leaves stock unchanged.
 - [ ] Add purchase idempotency: repeated keys return the same order without charging twice; changed payloads return 409.
 - [ ] Add authentication and ownership checks for purchases, orders and seller operations.
 - [x] Prevent public balance changes through buyer PATCH.
-- [ ] Return 400 for malformed JSON and 409 for database uniqueness/reference conflicts.
+- [x] Return safe 400 responses for malformed JSON and 409 responses for uniqueness/reference/serialization conflicts; verify HTTP responses and preserved records.
 
 ## Catalog search and AI
 
@@ -31,6 +31,9 @@
 
 ## Validation infrastructure
 
+- [x] Keep unit tests application-only; place every HTTP/controller/configuration and Prisma mapper/repository/transaction test under integration, including cases using test doubles. Remove Prisma generation from the pre-commit hook.
+- [x] Enforce 100% per-file application coverage in CI and combined backend coverage during release validation, including previously unimported source.
+
 - [x] Separate staged pre-commit checks from CI quality/security checks and release validation. Keep PostgreSQL, image builds, and container scans out of pre-commit and ordinary development PRs.
 - [x] Verify staged snapshot isolation and restoration, syntax rejection, synthetic-secret rejection, and deleted-module rejection in a temporary Git fixture. The measured valid hook run took 11.62 seconds on the current machine.
 - [x] Run CI quality and security independently; use immutable action/image references and repeat mandatory checks server-side.
@@ -39,15 +42,20 @@
 
 ## Security follow-up
 
+- [x] Upgrade transitive `cross-spawn` to the compatible patched 7.1.2 release after the mandatory audit reported a new critical advisory.
+
 - [ ] Resolve or formally disposition high/critical Trivy findings in the official Node base and shipped dependency inventory. The refreshed Node 24/Debian 12 image still fails the release policy; no findings were waived or hidden. Review vendor applicability and reachability before proposing exceptions, and require an approver and expiry. Debian's [CVE-2023-45853 notes](https://security-tracker.debian.org/tracker/CVE-2023-45853) distinguish the unbuilt MiniZip code from the shipped zlib binary; this evidence needs explicit triage rather than a blanket ignore-unfixed flag.
 - [ ] Resolve the two moderate `glob` and `minimatch` advisories in OpenTelemetry's GCP detector dependency chain through compatible upstream upgrades. The dependency audit blocks high/critical findings and continues to report these moderate findings.
 - [ ] Remove the scoped `@prisma/config>effect` override when Prisma supplies a patched version directly; require dependency, Prisma, and release validation to pass after removal.
 
-Current evidence: 148 unit tests and 9 PostgreSQL tests passed. Source scanning
-reported no project findings and blocked the injection probe. Hook failure and
-work-restoration scenarios passed. Release validation failed at the mandatory
-container scan, before unsafe image startup, smoke tests, or artifact export.
-This is not a production-ready release; scanner findings remain unresolved.
+Current test evidence: 158 application-only unit tests and 109 integration tests
+passed (267 total), with 100%
+statements, branches, functions and lines for included backend source. CI enforces
+application coverage; release validation enforces combined backend coverage.
+Generated code and process/client bootstrap are excluded and startup is checked by
+the production smoke test. See `tests/README.md` for the scenario matrix and
+external-provider/unfinished-feature limits. Container findings and successful
+release artifact verification remain separate unresolved items.
 
 ## Continuous delivery
 
